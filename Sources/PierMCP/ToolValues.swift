@@ -60,25 +60,24 @@ enum ComposeFileReader {
         guard allowedExtensions.contains(url.pathExtension.lowercased()) else {
             throw ToolFailure("compose_file must be a .yaml or .yml file (got \(path)).")
         }
-        let attributes: [FileAttributeKey: Any]
-        do {
-            attributes = try FileManager.default.attributesOfItem(atPath: url.path)
-        } catch {
-            throw ToolFailure("Could not read compose_file at \(path): \(error.localizedDescription)")
+        // 種別の確認と読み込みの間にパイプ等へ差し替えられないよう、先に開いてから開いた記述子を検査する。
+        // O_NONBLOCK は書き手のいない名前付きパイプの open で待たされないため、O_NOFOLLOW は解決後のパスをリンクに差し替えられないため。
+        let descriptor = open(url.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
+        guard descriptor >= 0 else {
+            throw ToolFailure("Could not open compose_file at \(path): \(String(cString: strerror(errno))).")
         }
-        // 名前付きパイプやデバイスは読み終わらないことがあるため、通常ファイルだけを対象にする
-        guard attributes[.type] as? FileAttributeType == .typeRegular else {
+        let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        var status = stat()
+        guard fstat(descriptor, &status) == 0, (status.st_mode & S_IFMT) == S_IFREG else {
             throw ToolFailure("compose_file at \(path) is not a regular file.")
         }
-        let handle: FileHandle
+        let data: Data
         do {
-            handle = try FileHandle(forReadingFrom: url)
+            // 属性上のサイズは読み込み中に変わりうるので、実際に読む量で上限を判定する
+            data = try handle.read(upToCount: maxFileBytes + 1) ?? Data()
         } catch {
-            throw ToolFailure("Could not open compose_file at \(path): \(error.localizedDescription)")
+            throw ToolFailure("Could not read compose_file at \(path).")
         }
-        defer { try? handle.close() }
-        // 属性上のサイズは読み込み中に変わりうるので、実際に読む量で上限を判定する
-        let data = try handle.read(upToCount: maxFileBytes + 1) ?? Data()
         guard data.count <= maxFileBytes else {
             throw ToolFailure("compose_file at \(path) exceeds the \(maxFileBytes)-byte limit.")
         }

@@ -167,6 +167,21 @@ struct PierToolboxTests {
         #expect(text(of: result).contains("regular file"))
     }
 
+    @Test("compose_fileが名前付きパイプでもハングせずに拒否する", .timeLimit(.minutes(1)))
+    func rejectsNamedPipeWithoutHanging() async throws {
+        let path = FileManager.default.temporaryDirectory.appendingPathComponent("pier-\(UUID().uuidString).yaml").path
+        #expect(mkfifo(path, 0o600) == 0)
+        defer { unlink(path) }
+
+        let result = await PierToolbox(runtime: InMemoryContainerRuntime()).call(name: "compose_up", arguments: [
+            "project": .string("shop"),
+            "compose_file": .string(path),
+        ])
+
+        #expect(result.isError == true)
+        #expect(text(of: result).contains("regular file"))
+    }
+
     @Test("Composeの不備はサービス名つきのエラーで返し、エージェントが修正できるようにする")
     func reportsComposeProblemWithServiceName() async {
         let result = await PierToolbox(runtime: InMemoryContainerRuntime()).call(name: "compose_up", arguments: [
