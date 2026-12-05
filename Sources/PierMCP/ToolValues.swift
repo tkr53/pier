@@ -66,15 +66,26 @@ enum ComposeFileReader {
         } catch {
             throw ToolFailure("Could not read compose_file at \(path): \(error.localizedDescription)")
         }
-        let size = (attributes[.size] as? NSNumber)?.intValue ?? 0
-        guard size <= maxFileBytes else {
-            throw ToolFailure("compose_file at \(path) is \(size) bytes; the limit is \(maxFileBytes) bytes.")
+        // 名前付きパイプやデバイスは読み終わらないことがあるため、通常ファイルだけを対象にする
+        guard attributes[.type] as? FileAttributeType == .typeRegular else {
+            throw ToolFailure("compose_file at \(path) is not a regular file.")
         }
+        let handle: FileHandle
         do {
-            return try String(contentsOf: url, encoding: .utf8)
+            handle = try FileHandle(forReadingFrom: url)
         } catch {
+            throw ToolFailure("Could not open compose_file at \(path): \(error.localizedDescription)")
+        }
+        defer { try? handle.close() }
+        // 属性上のサイズは読み込み中に変わりうるので、実際に読む量で上限を判定する
+        let data = try handle.read(upToCount: maxFileBytes + 1) ?? Data()
+        guard data.count <= maxFileBytes else {
+            throw ToolFailure("compose_file at \(path) exceeds the \(maxFileBytes)-byte limit.")
+        }
+        guard let text = String(data: data, encoding: .utf8) else {
             throw ToolFailure("Could not read compose_file at \(path) as UTF-8 text.")
         }
+        return text
     }
 }
 

@@ -79,10 +79,11 @@ public struct PierToolbox: Sendable {
     private func parseCompose(_ source: ComposeSource) throws -> ComposeProject {
         do {
             return try ComposeParser.parse(source.text)
-        } catch let decodingError as DecodingError {
-            guard let path = source.filePath else { throw decodingError }
-            // ファイル由来のときはYAMLパーサーのエラー文に含まれうる本文を返さず、位置だけを伝える
-            throw ToolFailure("compose_file at \(path) is not a valid compose file (problem at \(decodingError.keyPath)). Fix the YAML and retry.")
+        } catch {
+            guard let path = source.filePath else { throw error }
+            // パーサーのエラー文には該当行の本文が入る。ファイル由来のときはエラーの型を問わず本文を返さず、位置だけを伝える
+            let location = (error as? DecodingError)?.keyPath ?? "an unknown location"
+            throw ToolFailure("compose_file at \(path) is not a valid compose file (problem at \(location)). Fix the YAML and retry.")
         }
     }
 

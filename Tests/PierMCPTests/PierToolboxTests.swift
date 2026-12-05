@@ -1,3 +1,4 @@
+import Foundation
 import MCP
 import RuntimeKit
 import Testing
@@ -134,6 +135,36 @@ struct PierToolboxTests {
         #expect(result.isError == true)
         #expect(text(of: result).contains(".yaml"))
         #expect(!text(of: result).contains("localhost"))
+    }
+
+    @Test("compose_fileのYAML構文エラーでもファイル本文をエラーに含めない")
+    func doesNotLeakFileContentOnSyntaxError() async throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("pier-\(UUID().uuidString).yaml")
+        try "x: \"SECRET-123\n".write(to: url, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        let result = await PierToolbox(runtime: InMemoryContainerRuntime()).call(name: "compose_up", arguments: [
+            "project": .string("shop"),
+            "compose_file": .string(url.path),
+        ])
+
+        #expect(result.isError == true)
+        #expect(!text(of: result).contains("SECRET-123"))
+    }
+
+    @Test("compose_fileは通常ファイル以外を読まない")
+    func rejectsNonRegularComposeFile() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("pier-\(UUID().uuidString).yaml")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let result = await PierToolbox(runtime: InMemoryContainerRuntime()).call(name: "compose_up", arguments: [
+            "project": .string("shop"),
+            "compose_file": .string(directory.path),
+        ])
+
+        #expect(result.isError == true)
+        #expect(text(of: result).contains("regular file"))
     }
 
     @Test("Composeの不備はサービス名つきのエラーで返し、エージェントが修正できるようにする")
