@@ -13,6 +13,7 @@ public final class DashboardModel {
     public private(set) var activity: [ActivityEvent] = []
     public private(set) var histories: [String: MetricsHistory] = [:]
     public private(set) var lastError: String?
+    private var pendingIDs: Set<String> = []
 
     private let runtime: any ContainerRuntime
     private let activityLog: any ActivityLog
@@ -36,9 +37,13 @@ public final class DashboardModel {
         }
     }
 
-    public func start(id: String) async { await perform { try await $0.start(id: id) } }
-    public func stop(id: String) async { await perform { try await $0.stop(id: id) } }
-    public func delete(id: String) async { await perform { try await $0.delete(id: id) } }
+    public func isPending(id: String) -> Bool {
+        pendingIDs.contains(id)
+    }
+
+    public func start(id: String) async { await perform(on: id) { try await $0.start(id: id) } }
+    public func stop(id: String) async { await perform(on: id) { try await $0.stop(id: id) } }
+    public func delete(id: String) async { await perform(on: id) { try await $0.delete(id: id) } }
 
     public func logs(for id: String, tailLines: Int) async -> [String] {
         do {
@@ -49,7 +54,10 @@ public final class DashboardModel {
         }
     }
 
-    private func perform(_ action: @Sendable (any ContainerRuntime) async throws -> Void) async {
+    private func perform(on id: String, _ action: @Sendable (any ContainerRuntime) async throws -> Void) async {
+        // 停止は数秒かかることがあり、その間の連打を同じコンテナへの重複操作として送らないため
+        guard pendingIDs.insert(id).inserted else { return }
+        defer { pendingIDs.remove(id) }
         do {
             try await action(runtime)
             await refresh()

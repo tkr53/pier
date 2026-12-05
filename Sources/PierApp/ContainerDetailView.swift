@@ -51,6 +51,9 @@ struct ContainerDetailView: View {
             }
             Spacer()
             HStack {
+                if model.isPending(id: containerID) {
+                    ProgressView().controlSize(.small)
+                }
                 if container.status == .running {
                     Button("停止", systemImage: "stop.fill") { Task { await model.stop(id: containerID) } }
                 } else {
@@ -60,6 +63,7 @@ struct ContainerDetailView: View {
                     .disabled(container.status == .running)
                     .help(container.status == .running ? "停止してから削除してください" : "")
             }
+            .disabled(model.isPending(id: containerID))
         }
         .confirmationDialog("\(containerID) を削除しますか？", isPresented: $isConfirmingDelete) {
             Button("削除", role: .destructive) { Task { await model.delete(id: containerID) } }

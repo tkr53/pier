@@ -136,4 +136,58 @@ struct DashboardModelTests {
 
         #expect(await model.logs(for: "web", tailLines: 2) == ["b", "c"])
     }
+
+    /// stop を外から解放するまで止めておき、操作中の状態を観察できるようにする。
+    actor GatedStopRuntime: ContainerRuntime {
+        let base = InMemoryContainerRuntime()
+        private(set) var stopCallCount = 0
+        private var gate: CheckedContinuation<Void, Never>?
+
+        func release() {
+            gate?.resume()
+            gate = nil
+        }
+
+        var isWaiting: Bool { gate != nil }
+
+        func stop(id: String) async throws {
+            stopCallCount += 1
+            await withCheckedContinuation { gate = $0 }
+            try await base.stop(id: id)
+        }
+
+        func list() async throws -> [ContainerSummary] { try await base.list() }
+        func create(_ spec: ContainerSpec) async throws { try await base.create(spec) }
+        func start(id: String) async throws { try await base.start(id: id) }
+        func delete(id: String) async throws { try await base.delete(id: id) }
+        func logs(id: String, tailLines: Int) async throws -> [String] { try await base.logs(id: id, tailLines: tailLines) }
+        func exec(id: String, command: [String], timeout: Duration) async throws -> ExecResult {
+            try await base.exec(id: id, command: command, timeout: timeout)
+        }
+        func writeFile(id: String, path: String, contents: Data) async throws { try await base.writeFile(id: id, path: path, contents: contents) }
+        func readFile(id: String, path: String, maxBytes: Int) async throws -> Data { try await base.readFile(id: id, path: path, maxBytes: maxBytes) }
+        func stats(id: String) async throws -> ContainerMetrics { try await base.stats(id: id) }
+    }
+
+    @Test("操作中のコンテナはpendingになり、同じコンテナへの重ねた操作は送らない")
+    func ignoresRepeatedActionsWhilePending() async throws {
+        let runtime = GatedStopRuntime()
+        try await runtime.base.create(ContainerSpec(id: "web", image: "nginx"))
+        try await runtime.base.start(id: "web")
+        let model = DashboardModel(runtime: runtime, activityLog: MemoryLog())
+
+        let firstStop = Task { await model.stop(id: "web") }
+        while !(await runtime.isWaiting) { await Task.yield() }
+
+        #expect(model.isPending(id: "web"))
+        await model.stop(id: "web")
+        await model.delete(id: "web")
+
+        await runtime.release()
+        await firstStop.value
+
+        #expect(await runtime.stopCallCount == 1)
+        #expect(model.isPending(id: "web") == false)
+        #expect(model.groups.others.first?.status == .stopped)
+    }
 }
