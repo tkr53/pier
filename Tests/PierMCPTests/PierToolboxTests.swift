@@ -1,5 +1,6 @@
 import Foundation
 import MCP
+import PierCore
 import RuntimeKit
 import Testing
 @testable import PierMCP
@@ -83,7 +84,7 @@ struct PierToolboxTests {
     @Test("container_logsは末尾の指定行数を返す")
     func containerLogsReturnsTail() async throws {
         let runtime = InMemoryContainerRuntime()
-        try await runtime.create(ContainerSpec(id: "app", image: "alpine"))
+        try await runtime.create(ContainerSpec(id: "app", image: "alpine", labels: [ComposeLabel.project: "demo"]))
         for number in 1...5 { await runtime.appendLog(id: "app", line: "line \(number)") }
 
         let result = await PierToolbox(runtime: runtime).call(name: "container_logs", arguments: [
@@ -119,7 +120,7 @@ struct PierToolboxTests {
     @Test("container_logsのtailは上限に丸める")
     func clampsLargeTail() async throws {
         let runtime = InMemoryContainerRuntime()
-        try await runtime.create(ContainerSpec(id: "app", image: "alpine"))
+        try await runtime.create(ContainerSpec(id: "app", image: "alpine", labels: [ComposeLabel.project: "demo"]))
         for number in 1...(PierToolbox.maxLogTailLines + 5) { await runtime.appendLog(id: "app", line: "\(number)") }
 
         let result = await PierToolbox(runtime: runtime).call(name: "container_logs", arguments: [

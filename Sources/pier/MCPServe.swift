@@ -23,7 +23,11 @@ struct MCPServe: AsyncParsableCommand {
             log: FileActivityLog(),
             actor: .mcp
         )
-        let server = await PierMCPServer.make(toolbox: PierToolbox(runtime: runtime))
+        // GUI が起動していればメニューバーで、なければ MCP クライアントの確認ダイアログで承認を得る
+        let serverReference = ServerReference()
+        let approver = ApprovalChain([FileApprovalProvider(), ElicitationApprovalProvider(server: serverReference)])
+        let server = await PierMCPServer.make(toolbox: PierToolbox(runtime: runtime, approver: approver))
+        await serverReference.set(server)
         try await server.start(transport: StdioTransport())
         await server.waitUntilCompleted()
     }

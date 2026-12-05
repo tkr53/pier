@@ -13,11 +13,23 @@ public struct PierToolbox: Sendable {
     private let runtime: any ContainerRuntime
     private let orchestrator: ComposeOrchestrator
     let sandboxes: SandboxManager
+    private let approver: any ApprovalProvider
 
-    public init(runtime: any ContainerRuntime) {
+    /// approver を省くと承認が必要な操作はすべて拒否する。渡し忘れで危険な操作が素通りしないようにするため。
+    public init(runtime: any ContainerRuntime, approver: any ApprovalProvider = ApprovalChain([])) {
         self.runtime = runtime
         self.orchestrator = ComposeOrchestrator(runtime: runtime)
         self.sandboxes = SandboxManager(runtime: runtime)
+        self.approver = approver
+    }
+
+    /// 明示的な承認以外はすべて止める。「確認できなかった」を通すと、承認者がいないときに素通りになるため。
+    func requireApproval(_ request: ApprovalRequest) async throws {
+        switch await approver.decide(request) {
+        case .approved: return
+        case .denied(let reason): throw ApprovalError.denied(reason: reason)
+        case .unavailable: throw ApprovalError.denied(reason: ApprovalError.noApproverReason)
+        }
     }
 
     public var tools: [Tool] { ToolCatalog.all + SandboxToolCatalog.all }
@@ -72,10 +84,18 @@ public struct PierToolbox: Sendable {
         guard requestedTail >= 1 else {
             throw ToolFailure("tail must be 1 or greater (got \(requestedTail)).")
         }
-        let lines = try await runtime.logs(
-            id: try arguments.requiredString("id"),
-            tailLines: min(requestedTail, Self.maxLogTailLines)
-        )
+        let id = try arguments.requiredString("id")
+        // compose やサンドボックスで Pier が作ったもの以外は利用者の私的なコンテナかもしれないので、読む前に確認する
+        let container = try await runtime.list().first { $0.id == id }
+        let isManagedByPier = container.map { $0.labels[ComposeLabel.project] != nil || $0.labels[SandboxLabel.sandbox] == "true" } ?? false
+        if container != nil && !isManagedByPier {
+            try await requireApproval(ApprovalRequest(
+                kind: .readUnmanagedLogs,
+                title: "Read logs of a container Pier does not manage",
+                detail: id
+            ))
+        }
+        let lines = try await runtime.logs(id: id, tailLines: min(requestedTail, Self.maxLogTailLines))
         return textResult(lines.joined(separator: "\n"))
     }
 
@@ -130,6 +150,8 @@ struct ToolFailure: Error {
             return "File exceeds the \(limit)-byte limit."
         case ContainerRuntimeError.registryNotAllowed(let registry):
             return "Images from \(registry) are not allowed. Use an image from an allowed registry such as docker.io (e.g. python:3.13-alpine); the user can extend the list with PIER_ALLOWED_REGISTRIES."
+        case ApprovalError.denied(let reason):
+            return "Not approved: \(reason)"
         case ContainerRuntimeError.invalidVolume(let value):
             return "Volume field \(value) is invalid. Targets must be absolute paths without ':', ',' or whitespace; volume names may contain only letters, digits, '_', '.' and '-'."
         case ContainerRuntimeError.hostMountNotAllowed:

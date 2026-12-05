@@ -9,6 +9,7 @@ public enum ActivityAction: String, Codable, Sendable {
     case create, start, stop, delete, exec
     case writeFile = "write_file"
     case readFile = "read_file"
+    case approve, deny
 }
 
 public struct ActivityEvent: Codable, Equatable, Sendable, Identifiable {

@@ -13,16 +13,25 @@ public final class DashboardModel {
     public private(set) var activity: [ActivityEvent] = []
     public private(set) var histories: [String: MetricsHistory] = [:]
     public private(set) var lastError: String?
+    public private(set) var pendingApprovals: [ApprovalRequest] = []
     private var pendingIDs: Set<String> = []
 
     private let runtime: any ContainerRuntime
     private let activityLog: any ActivityLog
     private let now: @Sendable () -> Date
     private let sandboxes: SandboxManager
+    private let approvals: FileApprovalChannel?
 
-    public init(runtime: any ContainerRuntime, activityLog: any ActivityLog, now: @escaping @Sendable () -> Date = Date.init) {
+    /// approvals を渡すと、MCP サーバーからの承認待ちを受け付ける（GUI が承認者として名乗り出る）。
+    public init(
+        runtime: any ContainerRuntime,
+        activityLog: any ActivityLog,
+        approvals: FileApprovalChannel? = nil,
+        now: @escaping @Sendable () -> Date = Date.init
+    ) {
         self.runtime = runtime
         self.activityLog = activityLog
+        self.approvals = approvals
         self.now = now
         self.sandboxes = SandboxManager(runtime: runtime, now: now)
     }
@@ -42,10 +51,34 @@ public final class DashboardModel {
         } catch {
             lastError = String(describing: error)
         }
+        refreshApprovals()
     }
 
     public func isPending(id: String) -> Bool {
         pendingIDs.contains(id)
+    }
+
+    /// 承認はコンテナ一覧の取得に失敗しても受け付けられるよう、別に扱う。
+    private func refreshApprovals() {
+        guard let approvals else { return }
+        do {
+            try approvals.markApproverAlive()
+            pendingApprovals = try approvals.pendingRequests()
+        } catch {
+            lastError = "承認待ちを読み込めませんでした: \(error)"
+        }
+    }
+
+    public func respond(to request: ApprovalRequest, isApproved: Bool) async {
+        guard let approvals else { return }
+        do {
+            try approvals.respond(to: request.id, isApproved: isApproved)
+        } catch {
+            lastError = "承認の応答を書き込めませんでした: \(error)"
+            return
+        }
+        pendingApprovals.removeAll { $0.id == request.id }
+        await activityLog.append(ActivityEvent(actor: .gui, action: isApproved ? .approve : .deny, target: request.detail, detail: request.title))
     }
 
     private func isExpiredSandbox(_ container: ContainerSummary) -> Bool {

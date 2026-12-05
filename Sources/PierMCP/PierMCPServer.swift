@@ -13,7 +13,9 @@ public enum PierMCPServer {
             Each container runs in its own lightweight VM. Use compose_up to start a stack, \
             compose_ps or list_containers to inspect it, container_logs to debug, and compose_down to tear it down.
             """,
-            capabilities: .init(tools: .init(listChanged: false))
+            capabilities: .init(tools: .init(listChanged: false)),
+            // 既定では未対応のクライアントにも elicitation を送ってしまい、応答のないまま待ち続けることがある
+            configuration: .strict
         )
         await server.withMethodHandler(ListTools.self) { _ in
             ListTools.Result(tools: toolbox.tools)

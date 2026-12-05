@@ -11,6 +11,10 @@ struct MenuBarView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
+            if !model.pendingApprovals.isEmpty {
+                ForEach(model.pendingApprovals) { ApprovalRow(request: $0) }
+                Divider()
+            }
             Text("実行中 \(model.groups.runningCount) 件").font(.headline)
             let running = model.groups.all.filter { $0.status == .running }
             ForEach(running, id: \.id) { container in

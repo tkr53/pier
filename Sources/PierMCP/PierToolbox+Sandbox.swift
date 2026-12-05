@@ -15,11 +15,17 @@ extension PierToolbox {
             let ttl = arguments.int("ttl_minutes").map { minutes in
                 Duration.seconds(minutes.clamped(to: Self.ttlMinutesRange) * Self.secondsPerMinute)
             } ?? SandboxManager.defaultTTL
-            let sandbox = try await sandboxes.create(
-                image: arguments.string("image") ?? SandboxManager.defaultImage,
-                isNetworkEnabled: arguments.bool("network") ?? false,
-                ttl: ttl
-            )
+            let image = arguments.string("image") ?? SandboxManager.defaultImage
+            let isNetworkEnabled = arguments.bool("network") ?? false
+            // ネットワークはサンドボックスから外へ情報を持ち出せる唯一の経路なので、人の承認を挟む
+            if isNetworkEnabled {
+                try await requireApproval(ApprovalRequest(
+                    kind: .networkSandbox,
+                    title: "Create a sandbox with network access",
+                    detail: image
+                ))
+            }
+            let sandbox = try await sandboxes.create(image: image, isNetworkEnabled: isNetworkEnabled, ttl: ttl)
             let info = SandboxOutput(sandbox)
             let expiry = info.expiresAt.map { ", destroyed automatically at \($0)" } ?? ""
             return try structuredResult(info, summary: "Created \(info.id) (\(info.image), network \(info.network ? "on" : "off")\(expiry)).")

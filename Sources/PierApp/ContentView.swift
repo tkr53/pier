@@ -37,6 +37,7 @@ struct ContentView: View {
             case .overview, nil: OverviewView(selection: $selection)
             }
         }
+        .safeAreaInset(edge: .top) { ApprovalBanner() }
         .safeAreaInset(edge: .bottom) { ErrorBanner() }
     }
 

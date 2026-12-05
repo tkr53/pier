@@ -207,4 +207,47 @@ struct DashboardModelTests {
         #expect(!(try await runtime.list().map(\.id)).contains(expiring.id))
         #expect(model.lastError == nil)
     }
+
+    private func makeApprovalChannel() -> FileApprovalChannel {
+        FileApprovalChannel(directory: FileManager.default.temporaryDirectory.appendingPathComponent("pier-approvals-\(UUID().uuidString)"))
+    }
+
+    @Test("refreshで生存を知らせ、承認待ちを読み込む")
+    func refreshPublishesHeartbeatAndPendingApprovals() async throws {
+        let channel = makeApprovalChannel()
+        let model = DashboardModel(runtime: InMemoryContainerRuntime(), activityLog: MemoryLog(), approvals: channel)
+        #expect(channel.isApproverAlive == false)
+
+        await model.refresh()
+        #expect(channel.isApproverAlive)
+
+        let request = ApprovalRequest(kind: .networkSandbox, title: "Create a sandbox with network access", detail: "alpine")
+        try channel.submit(request)
+        await model.refresh()
+
+        #expect(model.pendingApprovals.map(\.id) == [request.id])
+    }
+
+    @Test("承認・拒否は応答として書き、操作ログにGUIの操作として残す")
+    func respondingRecordsDecision() async throws {
+        let channel = makeApprovalChannel()
+        let log = MemoryLog()
+        let model = DashboardModel(runtime: InMemoryContainerRuntime(), activityLog: log, approvals: channel)
+        let approved = ApprovalRequest(kind: .networkSandbox, title: "network", detail: "python:3.13-alpine")
+        let denied = ApprovalRequest(kind: .readUnmanagedLogs, title: "logs", detail: "personal-db")
+        try channel.submit(approved)
+        try channel.submit(denied)
+        await model.refresh()
+
+        await model.respond(to: approved, isApproved: true)
+        await model.respond(to: denied, isApproved: false)
+
+        #expect(try channel.response(for: approved.id) == true)
+        #expect(try channel.response(for: denied.id) == false)
+        #expect(model.pendingApprovals.isEmpty)
+        let events = await log.events
+        #expect(events.map(\.action) == [.approve, .deny])
+        #expect(events.allSatisfy { $0.actor == .gui })
+        #expect(events.map(\.target) == ["python:3.13-alpine", "personal-db"])
+    }
 }

@@ -45,7 +45,7 @@ struct SandboxToolsTests {
     @Test("sandbox_createはnetworkを指定したときだけネットワークを有効にする")
     func createRespectsNetworkFlag() async throws {
         let runtime = InMemoryContainerRuntime()
-        let toolbox = PierToolbox(runtime: runtime)
+        let toolbox = PierToolbox(runtime: runtime, approver: AlwaysApprove())
 
         let offline = try await createSandbox(toolbox)
         let online = try await createSandbox(toolbox, arguments: ["network": .bool(true)])
@@ -95,7 +95,7 @@ struct SandboxToolsTests {
 
     @Test("sandbox_listはサンドボックスとネットワーク設定を返す")
     func listsSandboxes() async throws {
-        let toolbox = PierToolbox(runtime: InMemoryContainerRuntime())
+        let toolbox = PierToolbox(runtime: InMemoryContainerRuntime(), approver: AlwaysApprove())
         let id = try await createSandbox(toolbox, arguments: ["network": .bool(true)])
 
         let result = await toolbox.call(name: "sandbox_list", arguments: nil)
@@ -162,4 +162,9 @@ struct SandboxTTLBoundsTests {
         let remaining = try Date(label, strategy: .iso8601).timeIntervalSinceNow
         #expect(remaining > 50 && remaining <= TimeInterval(SandboxManager.maxTTL.components.seconds) + 5)
     }
+}
+
+/// ネットワーク有効のサンドボックスを扱うテストで、承認の手順そのものを対象にしないときに使う。
+struct AlwaysApprove: ApprovalProvider {
+    func decide(_ request: ApprovalRequest) async -> ApprovalDecision { .approved }
 }
