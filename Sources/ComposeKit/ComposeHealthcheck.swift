@@ -2,6 +2,7 @@ public struct ComposeHealthcheck: Sendable, Equatable {
     public static let defaultInterval = Duration.seconds(30)
     public static let defaultTimeout = Duration.seconds(30)
     public static let defaultRetries = 3
+    public static let maxRetries = 100
 
     /// コンテナ内で実行する引数列。CMD-SHELL と文字列形式は /bin/sh -c に包んである。
     public var command: [String]
@@ -47,7 +48,9 @@ struct HealthcheckValue: Decodable {
             return
         }
         let retries = try container.decodeIfPresent(Int.self, forKey: .retries) ?? ComposeHealthcheck.defaultRetries
-        guard retries >= 1 else { throw InvalidHealthcheck(description: "healthcheck retries must be at least 1") }
+        guard (1...ComposeHealthcheck.maxRetries).contains(retries) else {
+            throw InvalidHealthcheck(description: "healthcheck retries must be between 1 and \(ComposeHealthcheck.maxRetries)")
+        }
         healthcheck = ComposeHealthcheck(
             command: command,
             interval: try Self.duration(container, .interval) ?? ComposeHealthcheck.defaultInterval,
@@ -85,9 +88,11 @@ enum ComposeDuration {
     private static let microsecondsPerUnit: [String: Int64] = [
         "us": 1, "ms": 1_000, "s": 1_000_000, "m": 60_000_000, "h": 3_600_000_000,
     ]
+    /// healthcheck の間隔として意味のある範囲。巨大な値で掛け算があふれてプロセスが落ちるのも防ぐ
+    private static let maxMicroseconds: Int64 = 24 * 3_600_000_000
 
     static func parse(_ text: String) throws -> Duration {
-        let invalid = InvalidHealthcheck(description: "\"\(text)\" is not a duration like 30s, 1m30s or 500ms")
+        let invalid = InvalidHealthcheck(description: "\"\(text)\" is not a duration like 30s, 1m30s or 500ms (at most 24h)")
         var totalMicroseconds: Int64 = 0
         var rest = Substring(text)
         guard !rest.isEmpty else { throw invalid }
@@ -95,7 +100,10 @@ enum ComposeDuration {
             guard let match = rest.prefixMatch(of: #/(\d+)(us|ms|s|m|h)/#),
                   let value = Int64(match.output.1),
                   let unit = microsecondsPerUnit[String(match.output.2)] else { throw invalid }
-            totalMicroseconds += value * unit
+            let (product, didOverflowMultiplying) = value.multipliedReportingOverflow(by: unit)
+            let (sum, didOverflowAdding) = totalMicroseconds.addingReportingOverflow(product)
+            guard !didOverflowMultiplying, !didOverflowAdding, sum <= maxMicroseconds else { throw invalid }
+            totalMicroseconds = sum
             rest = rest[match.range.upperBound...]
         }
         return .microseconds(totalMicroseconds)

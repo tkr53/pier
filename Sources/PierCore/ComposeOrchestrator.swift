@@ -131,17 +131,24 @@ public struct ComposeOrchestrator: Sendable {
         }
     }
 
+    /// 設定値どおりだと何時間も up が返らない書き方ができるため、待ち全体と1回の判定に上限を設ける。
+    static let maxHealthWait: Duration = .seconds(15 * 60)
+    static let maxHealthCheckTimeout: Duration = .seconds(5 * 60)
+
     private func pollHealth(containerID: String, serviceName: String, check: ComposeHealthcheck) async throws {
+        var limitedCheck = check
+        limitedCheck.timeout = min(check.timeout, Self.maxHealthCheckTimeout)
         var failures = 0
         var elapsed = Duration.zero
         while true {
-            if try await isHealthy(containerID: containerID, check: check) { return }
+            if try await isHealthy(containerID: containerID, check: limitedCheck) { return }
             if elapsed >= check.startPeriod {
                 failures += 1
                 if failures >= check.retries { throw ComposeError.unhealthy(service: serviceName) }
             }
+            elapsed += check.interval + limitedCheck.timeout
+            if elapsed >= Self.maxHealthWait { throw ComposeError.unhealthy(service: serviceName) }
             try await sleep(check.interval)
-            elapsed += check.interval
         }
     }
 

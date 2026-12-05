@@ -56,6 +56,19 @@ struct ComposeHealthAndBuildOrchestratorTests {
         #expect(try await runtime.list().map(\.id) == ["shop-db"])
     }
 
+    @Test("待ち全体の締め切りを過ぎたら、リトライが残っていてもエラーにする")
+    func stopsAtOverallDeadline() async throws {
+        let runtime = InMemoryContainerRuntime()
+        await runtime.setExecHandler { _, _ in ExecResult(exitCode: 1) }
+        var project = healthyProject(retries: 100)
+        project.services["db"]?.healthcheck?.interval = .seconds(60)
+        project.services["db"]?.healthcheck?.startPeriod = .seconds(24 * 3600)
+
+        await #expect(throws: ComposeError.unhealthy(service: "db")) {
+            try await ComposeOrchestrator(runtime: runtime, sleep: { _ in }).up(project, projectName: "shop")
+        }
+    }
+
     @Test("healthcheckのない依存先にservice_healthyを付けるとエラーにする")
     func rejectsHealthyConditionWithoutHealthcheck() async throws {
         var project = healthyProject()

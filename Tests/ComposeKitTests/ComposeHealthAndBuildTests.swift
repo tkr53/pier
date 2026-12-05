@@ -39,7 +39,7 @@ struct ComposeHealthAndBuildTests {
         #expect(try service("    healthcheck:\n      disable: true\n").healthcheck == nil)
     }
 
-    @Test("不正な時間の書式はエラーにする", arguments: ["10", "1h-2m", "abc"])
+    @Test("不正な時間の書式・あふれる値・上限を超える値はエラーにする", arguments: ["10", "1h-2m", "abc", "9999999999999h", "25h"])
     func rejectsInvalidDuration(_ value: String) {
         #expect(throws: (any Error).self) { try service("    healthcheck:\n      test: [\"CMD\", \"true\"]\n      interval: \"\(value)\"\n") }
     }
@@ -78,5 +78,10 @@ struct ComposeHealthAndBuildTests {
             """)
         let resolved = project.resolvingHostPaths(relativeTo: URL(fileURLWithPath: "/work/shop"))
         #expect(resolved.services["app"]?.build == ComposeBuild(context: "/work/src", dockerfile: "Containerfile"))
+    }
+
+    @Test("retriesの上限を超える値はエラーにする")
+    func rejectsTooManyRetries() {
+        #expect(throws: (any Error).self) { try service("    healthcheck:\n      test: [\"CMD\", \"true\"]\n      retries: 100000\n") }
     }
 }
