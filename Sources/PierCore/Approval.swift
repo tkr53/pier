@@ -12,12 +12,24 @@ public struct ApprovalRequest: Codable, Sendable, Equatable, Identifiable {
     public var detail: String
     public var requestedAt: Date
 
+    public static let maxDetailLength = 200
+
     public init(id: UUID = UUID(), kind: ApprovalKind, title: String, detail: String, requestedAt: Date = Date()) {
         self.id = id
         self.kind = kind
         self.title = title
-        self.detail = detail
+        self.detail = Self.sanitize(detail)
         self.requestedAt = requestedAt
+    }
+
+    /// detail はエージェントが渡した値（イメージ名やコンテナ ID）なので、改行で偽の説明文を足して
+    /// 承認画面を偽装できないよう、1行に収めて長さも切り詰める。
+    private static func sanitize(_ detail: String) -> String {
+        let singleLine = String(detail.unicodeScalars.map { scalar in
+            CharacterSet.controlCharacters.contains(scalar) || CharacterSet.newlines.contains(scalar) ? " " : Character(scalar)
+        })
+        guard singleLine.count > maxDetailLength else { return singleLine }
+        return singleLine.prefix(maxDetailLength) + "…"
     }
 }
 

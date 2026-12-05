@@ -86,9 +86,12 @@ public struct PierToolbox: Sendable {
         }
         let id = try arguments.requiredString("id")
         // compose やサンドボックスで Pier が作ったもの以外は利用者の私的なコンテナかもしれないので、読む前に確認する
-        let container = try await runtime.list().first { $0.id == id }
-        let isManagedByPier = container.map { $0.labels[ComposeLabel.project] != nil || $0.labels[SandboxLabel.sandbox] == "true" } ?? false
-        if container != nil && !isManagedByPier {
+        // 一覧にないまま logs に進むと、確認の直後に作られたコンテナを承認なしで読めてしまうため、ここで止める
+        guard let container = try await runtime.list().first(where: { $0.id == id }) else {
+            throw ContainerRuntimeError.notFound(id: id)
+        }
+        let isManagedByPier = container.labels[ComposeLabel.project] != nil || container.labels[SandboxLabel.sandbox] == "true"
+        if !isManagedByPier {
             try await requireApproval(ApprovalRequest(
                 kind: .readUnmanagedLogs,
                 title: "Read logs of a container Pier does not manage",

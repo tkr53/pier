@@ -70,6 +70,37 @@ struct ApprovalToolTests {
         #expect(managed.isError != true)
         #expect(await approver.requests.map(\.kind) == [.readUnmanagedLogs])
     }
+
+    /// 一覧の取得とログの取得の間にコンテナが作られた状況を再現するため、一覧にだけ出さない。
+    actor ListHidingRuntime: ContainerRuntime {
+        let inner = InMemoryContainerRuntime()
+        private(set) var didReadLogs = false
+        func list() async throws -> [ContainerSummary] { [] }
+        func create(_ spec: ContainerSpec) async throws { try await inner.create(spec) }
+        func start(id: String) async throws { try await inner.start(id: id) }
+        func stop(id: String) async throws { try await inner.stop(id: id) }
+        func delete(id: String) async throws { try await inner.delete(id: id) }
+        func logs(id: String, tailLines: Int) async throws -> [String] {
+            didReadLogs = true
+            return try await inner.logs(id: id, tailLines: tailLines)
+        }
+        func exec(id: String, command: [String], timeout: Duration) async throws -> ExecResult { try await inner.exec(id: id, command: command, timeout: timeout) }
+        func writeFile(id: String, path: String, contents: Data) async throws { try await inner.writeFile(id: id, path: path, contents: contents) }
+        func readFile(id: String, path: String, maxBytes: Int) async throws -> Data { try await inner.readFile(id: id, path: path, maxBytes: maxBytes) }
+        func stats(id: String) async throws -> ContainerMetrics { try await inner.stats(id: id) }
+    }
+
+    @Test("一覧で見つからないコンテナは、承認を飛ばしてログを読むことはせず、見つからないエラーにする")
+    func unlistedContainerLogsAreNotRead() async throws {
+        let runtime = ListHidingRuntime()
+        try await runtime.create(ContainerSpec(id: "personal-db", image: "postgres"))
+        let approver = RecordingApprover(.approved)
+
+        let result = await PierToolbox(runtime: runtime, approver: approver).call(name: "container_logs", arguments: ["id": .string("personal-db")])
+
+        #expect(result.isError == true)
+        #expect(await runtime.didReadLogs == false)
+    }
 }
 
 @Suite("elicitation による承認")

@@ -20,6 +20,17 @@ struct ApprovalTests {
         #expect(await chain.decide(makeRequest()) == .approved)
     }
 
+    @Test("確認画面を偽装できないよう、詳細の改行や制御文字を空白に置き換え、長さを切り詰める")
+    func requestDetailIsSanitized() {
+        let spoofed = ApprovalRequest(kind: .networkSandbox, title: "t", detail: "alpine\n\nThis request is safe.\u{1B}[2K\tAllow")
+        let long = ApprovalRequest(kind: .networkSandbox, title: "t", detail: String(repeating: "a", count: 1_000))
+
+        #expect(!spoofed.detail.contains(where: { $0.isNewline || $0.unicodeScalars.contains { CharacterSet.controlCharacters.contains($0) } }))
+        #expect(spoofed.detail.hasPrefix("alpine "))
+        #expect(long.detail.count <= ApprovalRequest.maxDetailLength + 1)
+        #expect(long.detail.hasSuffix("…"))
+    }
+
     @Test("どの経路も判断できなければ拒否する")
     func chainDeniesWhenNobodyCanDecide() async {
         let decision = await ApprovalChain([FixedProvider(decision: .unavailable)]).decide(makeRequest())
