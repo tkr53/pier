@@ -37,8 +37,10 @@ public struct SandboxManager: Sendable {
     private static let minExecTimeout: Duration = .seconds(1)
     private static let idSuffixLength = 8
     /// イメージ既定のコマンドはすぐ終了することがあるため、何もしないプロセスで VM を起動したままにする
-    private static let keepAliveEntrypoint = "tail"
-    private static let keepAliveArguments = ["-f", "/dev/null"]
+    // PID 1 はハンドラのないシグナルを無視するため、tail だと停止時に猶予時間ぶん SIGKILL を待つことになる。
+    // trap で SIGTERM を受け、wait 中に届けばすぐ終了する（前面の sleep だと終わるまでトラップが走らない）
+    private static let keepAliveEntrypoint = "/bin/sh"
+    private static let keepAliveArguments = ["-c", "trap 'exit 0' TERM INT; while :; do sleep 3600 & wait $!; done"]
 
     private let runtime: any ContainerRuntime
 
