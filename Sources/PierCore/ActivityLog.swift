@@ -8,6 +8,7 @@ public enum ActivityActor: String, Codable, Sendable, CaseIterable {
 public enum ActivityAction: String, Codable, Sendable {
     case create, start, stop, delete, exec
     case writeFile = "write_file"
+    case readFile = "read_file"
 }
 
 public struct ActivityEvent: Codable, Equatable, Sendable, Identifiable {
@@ -149,7 +150,7 @@ public struct ActivityRecordingRuntime: ContainerRuntime {
     }
 
     public func exec(id: String, command: [String], timeout: Duration) async throws -> ExecResult {
-        let commandText = String(command.joined(separator: " ").prefix(Self.maxCommandDetailLength))
+        let commandText = String(CommandRedactor.redact(command).joined(separator: " ").prefix(Self.maxCommandDetailLength))
         do {
             let result = try await base.exec(id: id, command: command, timeout: timeout)
             let outcome = result.isTimedOut ? "timed out" : "exit \(result.exitCode)"
@@ -168,8 +169,16 @@ public struct ActivityRecordingRuntime: ContainerRuntime {
         }
     }
 
+    /// エージェントがサンドボックスから何を持ち出したかを追えるよう、読み出しも中身なしで記録する。
     public func readFile(id: String, path: String, maxBytes: Int) async throws -> Data {
-        try await base.readFile(id: id, path: path, maxBytes: maxBytes)
+        do {
+            let data = try await base.readFile(id: id, path: path, maxBytes: maxBytes)
+            await log.append(ActivityEvent(actor: actor, action: .readFile, target: id, detail: "\(path) (\(data.count) bytes)"))
+            return data
+        } catch {
+            await log.append(ActivityEvent(actor: actor, action: .readFile, target: id, detail: path, isSuccess: false, errorMessage: "\(error)"))
+            throw error
+        }
     }
 
     public func stats(id: String) async throws -> ContainerMetrics {

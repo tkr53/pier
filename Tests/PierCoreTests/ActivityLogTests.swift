@@ -91,7 +91,7 @@ struct ActivityRecordingRuntimeTests {
         #expect(events.first?.detail == "nginx")
     }
 
-    @Test("読み取り操作は記録しない")
+    @Test("GUIが定期的に呼ぶ読み取り操作は記録しない")
     func doesNotRecordReads() async throws {
         let log = MemoryLog()
         let base = InMemoryContainerRuntime()
@@ -101,8 +101,7 @@ struct ActivityRecordingRuntimeTests {
 
         _ = try await runtime.list()
         _ = try await runtime.logs(id: "web", tailLines: 10)
-        try await base.writeFile(id: "web", path: "/a", contents: Data())
-        _ = try await runtime.readFile(id: "web", path: "/a", maxBytes: 10)
+        _ = try await runtime.stats(id: "web")
 
         #expect(await log.events.isEmpty)
     }
@@ -119,6 +118,42 @@ struct ActivityRecordingRuntimeTests {
         let event = try #require(await log.events.first)
         #expect(event.isSuccess == false)
         #expect(event.errorMessage != nil)
+    }
+
+    @Test("execの記録では秘密になりうる値を伏せる", arguments: [
+        (["curl", "-H", "Authorization: Bearer abc123", "https://api"], "curl -H *** https://api"),
+        (["env", "API_TOKEN=abc123", "run"], "env API_TOKEN=*** run"),
+        (["mysql", "--password=abc123"], "mysql --password=***"),
+        (["mysql", "-p", "abc123", "db"], "mysql -p *** db"),
+        (["git", "clone", "https://user:abc123@host/repo"], "git clone https://***@host/repo"),
+    ])
+    func redactsSecretsInExecDetail(command: [String], expected: String) async throws {
+        let log = MemoryLog()
+        let base = InMemoryContainerRuntime()
+        try await base.create(ContainerSpec(id: "box", image: "alpine"))
+        try await base.start(id: "box")
+        let runtime = ActivityRecordingRuntime(base: base, log: log, actor: .mcp)
+
+        _ = try await runtime.exec(id: "box", command: command, timeout: .seconds(5))
+
+        let detail = try #require(await log.events.first?.detail)
+        #expect(detail == "\(expected) → exit 0")
+    }
+
+    @Test("サンドボックスからのファイル読み出しはパスとサイズを記録する")
+    func recordsReadFileWithoutContents() async throws {
+        let log = MemoryLog()
+        let base = InMemoryContainerRuntime()
+        try await base.create(ContainerSpec(id: "box", image: "alpine"))
+        try await base.start(id: "box")
+        try await base.writeFile(id: "box", path: "/work/out.txt", contents: Data("SECRET".utf8))
+        let runtime = ActivityRecordingRuntime(base: base, log: log, actor: .mcp)
+
+        _ = try await runtime.readFile(id: "box", path: "/work/out.txt", maxBytes: 100)
+
+        let event = try #require(await log.events.first)
+        #expect(event.action == .readFile)
+        #expect(event.detail == "/work/out.txt (6 bytes)")
     }
 
     @Test("execはコマンドと終了コードを記録し、ファイル書き込みは中身を記録しない")
