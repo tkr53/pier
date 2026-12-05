@@ -49,11 +49,12 @@ pier compose down    # プロジェクトのコンテナを停止・削除
 | `depends_on` | `condition: service_started` と `service_healthy` |
 | `healthcheck` | `test`（CMD / CMD-SHELL / 文字列）・`interval`・`timeout`・`retries`・`start_period`。`service_healthy` で待たれているものだけ使う。待ちは最長 15 分 |
 | `volumes` | ホストのパス・名前付き・匿名。短い書式と長い書式。名前付きボリュームは `<プロジェクト>_<名前>` になる |
-| `build` | `context` と `dockerfile`。`container build` で作る。イメージ名は `image`、なければ `<プロジェクト>-<サービス>:latest` |
+| `build` | `context`・`dockerfile`・`target`。`container build` で作る。イメージ名は `image`、なければ `<プロジェクト>-<サービス>:latest` |
 
+- `${VAR}`・`${VAR:-default}`・`${VAR:?message}` などの変数展開に対応します。値はシェルの環境変数、次に Compose ファイルと同じ場所の `.env` から取ります。
 - サービス名で互いに接続できます（各コンテナの `/etc/hosts` に書き込みます）。
 - `down` は依存される側を後に止めます。
-- `networks`・`service_completed_successfully` には未対応です。
+- `networks`・`restart`・`service_completed_successfully` には未対応です（`networks` と `restart` は無視します）。
 
 ## AI エージェントから使う（MCP）
 
@@ -94,7 +95,7 @@ Pier のアプリが起動していれば、ウィンドウとメニューバー
 claude mcp add pier --env PIER_ALLOWED_REGISTRIES=docker.io,ghcr.io -- /Applications/Pier.app/Contents/Helpers/pier mcp
 ```
 
-同じ理由で、MCP 経由では `build` とホストのパスのマウントも拒否します（名前付きボリュームは使えます）。人が使う `pier compose` にはこれらの制限はありません。
+同じ理由で、MCP 経由では `build` とホストのパスのマウントも拒否し、変数展開にホストの環境変数を使いません（既定値の書式だけが効きます）。名前付きボリュームは使えます。人が使う `pier compose` にはこれらの制限はありません。
 
 ## 操作ログ
 
@@ -126,6 +127,8 @@ swift run pier compose up     # CLI
 ## 既知の制限
 
 - **起動直後の名前解決**：`/etc/hosts` はコンテナが起動してから書き込むため、起動した瞬間にほかのサービスへ接続するプログラムは失敗することがあります。apple/container では、メインプロセスの開始前にファイルを置けません。接続を再試行するか、`healthcheck` と `service_healthy` で順番を保証してください。
+- **Docker デーモン前提のサービス**：apple/container は UNIX ソケットを VM の中へ共有できないため、`/var/run/docker.sock` などのマウントは起動前に拒否します。
+- **名前付きボリュームの中身**：Docker と違い、空のボリュームにイメージ内のファイルや所有者をコピーしません。ボリュームの直下には `lost+found` があり、所有者は root です。postgres は `PGDATA` をサブディレクトリにする、root 以外で動くイメージはボリュームの所有者を合わせる、などの対応が要ります。
 - **名前付きボリュームの共有**：apple/container の名前付きボリュームは同時に 1 つのコンテナにしか接続できないため、複数のサービスで共有する構成は起動前に拒否します。
 - **設定の変更**：`up` は既にあるコンテナを作り直しません。設定を変えたら `down` してから `up` してください。
 - **操作ログの量**：`/etc/hosts` の書き込みも操作ログに残るため、サービスの多いプロジェクトでは `up` のたびに記録が増えます。
