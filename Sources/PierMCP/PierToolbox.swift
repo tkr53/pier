@@ -134,6 +134,12 @@ struct ToolFailure: Error {
             return "Volume field \(value) is invalid. Targets must be absolute paths without ':', ',' or whitespace; volume names may contain only letters, digits, '_', '.' and '-'."
         case ContainerRuntimeError.hostMountNotAllowed:
             return "Mounting host paths is not allowed for agents. Use a named volume (e.g. data:/data) or write files with sandbox_write_file."
+        case ComposeError.buildNotAllowed(let service):
+            return "Service \(service) uses build, which is not available to agents because it reads files from the host. Use a prebuilt image instead."
+        case ComposeError.missingHealthcheck(let service, let dependent):
+            return "Service \(dependent) waits for \(service) to be healthy, but \(service) has no healthcheck. Add one or use condition: service_started."
+        case ComposeError.unhealthy(let service):
+            return "Service \(service) did not become healthy. Check its logs with container_logs; services that depend on it were not started."
         case ComposeError.sharedNamedVolume(let volume, let services):
             return "Volume \(volume) is used by \(services.joined(separator: ", ")). Apple's container runtime can attach a named volume to only one running container; give each service its own volume."
         case ComposeError.relativeHostPath(let service, let path):

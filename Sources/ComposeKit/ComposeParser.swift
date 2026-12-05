@@ -22,6 +22,10 @@ public struct ComposeService: Sendable, Equatable, Decodable {
     /// nil ならイメージの既定コマンドを使う。
     public var command: [String]?
     public var volumes: [ComposeVolume] = []
+    /// depends_on のうち `condition: service_healthy` が付いたもの。
+    public var healthyDependencies: Set<String> = []
+    public var healthcheck: ComposeHealthcheck?
+    public var build: ComposeBuild?
 
     public init(
         image: String? = nil,
@@ -36,7 +40,7 @@ public struct ComposeService: Sendable, Equatable, Decodable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case image, ports, environment, command, volumes
+        case image, ports, environment, command, volumes, healthcheck, build
         case dependsOn = "depends_on"
     }
 
@@ -45,7 +49,11 @@ public struct ComposeService: Sendable, Equatable, Decodable {
         image = try container.decodeIfPresent(String.self, forKey: .image)
         ports = try container.decodeIfPresent([String].self, forKey: .ports) ?? []
         environment = try container.decodeIfPresent(KeyValueList.self, forKey: .environment)?.values ?? [:]
-        dependsOn = try container.decodeIfPresent(DependencyList.self, forKey: .dependsOn)?.names ?? []
+        let dependencies = try container.decodeIfPresent(DependencyList.self, forKey: .dependsOn)
+        dependsOn = dependencies?.names ?? []
+        healthyDependencies = dependencies?.healthyNames ?? []
+        healthcheck = try container.decodeIfPresent(HealthcheckValue.self, forKey: .healthcheck)?.healthcheck
+        build = try container.decodeIfPresent(ComposeBuild.self, forKey: .build)
         command = try container.decodeIfPresent(CommandValue.self, forKey: .command)?.arguments
         volumes = try container.decodeIfPresent([ComposeVolume].self, forKey: .volumes) ?? []
     }
@@ -65,19 +73,33 @@ struct CommandValue: Decodable {
     }
 }
 
-/// `- db` のリストと `db: { condition: ... }` のマップの両方を受け付ける。conditionは現状未対応のため名前だけ取り出す。
+/// `- db` のリストと `db: { condition: ... }` のマップの両方を受け付ける。
 struct DependencyList: Decodable {
     let names: Set<String>
+    let healthyNames: Set<String>
 
-    private struct Condition: Decodable {}
+    private struct Dependency: Decodable {
+        var condition: String?
+    }
+
+    struct UnsupportedCondition: Error, CustomStringConvertible {
+        let condition: String
+        var description: String { "depends_on condition \"\(condition)\" is not supported (use service_started or service_healthy)" }
+    }
 
     init(from decoder: any Decoder) throws {
         let container = try decoder.singleValueContainer()
         if let list = try? container.decode([String].self) {
             names = Set(list)
+            healthyNames = []
             return
         }
-        names = Set(try container.decode([String: Condition].self).keys)
+        let map = try container.decode([String: Dependency].self)
+        for condition in map.values.compactMap(\.condition) where condition != "service_started" && condition != "service_healthy" {
+            throw UnsupportedCondition(condition: condition)
+        }
+        names = Set(map.keys)
+        healthyNames = Set(map.filter { $0.value.condition == "service_healthy" }.keys)
     }
 }
 

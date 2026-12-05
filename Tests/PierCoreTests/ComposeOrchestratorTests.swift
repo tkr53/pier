@@ -116,13 +116,13 @@ struct ComposeOrchestratorTests {
         #expect(try await runtime.list().allSatisfy { $0.status == .running })
     }
 
-    @Test("imageのないサービスは起動前にエラーになる")
+    @Test("imageもbuildもないサービスは起動前にエラーになる")
     func upRejectsServiceWithoutImage() async throws {
         let runtime = RecordingRuntime()
         let project = try ComposeParser.parse("""
         services:
           app:
-            build: .
+            ports: ["8080:80"]
         """)
 
         await #expect(throws: ComposeError.missingImage(service: "app")) {

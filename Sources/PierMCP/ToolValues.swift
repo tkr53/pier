@@ -164,6 +164,9 @@ struct EventInfo: Codable {
         case .alreadyRunning(let service, let id): (action, container, self.service) = ("already_running", id, service)
         case .stopped(let id): (action, container, service) = ("stopped", id, nil)
         case .deleted(let id): (action, container, service) = ("deleted", id, nil)
+        case .built(let service, let tag): (action, container, self.service) = ("built", tag, service)
+        case .waitingUntilHealthy(let service): (action, container, self.service) = ("waiting_until_healthy", service, service)
+        case .healthy(let service): (action, container, self.service) = ("healthy", service, service)
         }
     }
 

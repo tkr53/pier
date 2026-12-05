@@ -15,6 +15,9 @@ public enum ComposeError: Error, Equatable {
     case invalidServiceName(String)
     case relativeHostPath(service: String, path: String)
     case sharedNamedVolume(volume: String, services: [String])
+    case buildNotAllowed(service: String)
+    case missingHealthcheck(service: String, dependent: String)
+    case unhealthy(service: String)
 }
 
 public enum ComposeEvent: Sendable, Equatable {
@@ -23,15 +26,27 @@ public enum ComposeEvent: Sendable, Equatable {
     case alreadyRunning(service: String, containerID: String)
     case stopped(containerID: String)
     case deleted(containerID: String)
+    case built(service: String, tag: String)
+    case waitingUntilHealthy(service: String)
+    case healthy(service: String)
 }
 
 public struct ComposeOrchestrator: Sendable {
     public typealias EventHandler = @Sendable (ComposeEvent) async -> Void
+    public typealias Sleeper = @Sendable (Duration) async throws -> Void
 
     private let runtime: any ContainerRuntime
+    private let builder: (any ImageBuilder)?
+    private let sleep: Sleeper
 
-    public init(runtime: any ContainerRuntime) {
+    public init(runtime: any ContainerRuntime, builder: (any ImageBuilder)? = nil, sleep: @escaping Sleeper = { try await Task.sleep(for: $0) }) {
         self.runtime = runtime
+        self.builder = builder
+        self.sleep = sleep
+    }
+
+    public static func defaultImageTag(projectName: String, service: String) -> String {
+        "\(containerID(projectName: projectName, service: service)):latest"
     }
 
     public static func normalizeProjectName(_ raw: String) -> String {
@@ -55,9 +70,8 @@ public struct ComposeOrchestrator: Sendable {
         if let invalidName = project.services.keys.sorted().first(where: { !Self.isValidServiceName($0) }) {
             throw ComposeError.invalidServiceName(invalidName)
         }
-        if let serviceWithoutImage = project.services.keys.sorted().first(where: { project.services[$0]?.image == nil }) {
-            throw ComposeError.missingImage(service: serviceWithoutImage)
-        }
+        try validateImages(project)
+        try Self.validateHealthDependencies(project)
         try Self.validateVolumeSharing(project)
         let specs = try Dictionary(uniqueKeysWithValues: project.services.map { name, service in
             (name, try makeSpec(service, serviceName: name, projectName: projectName))
@@ -70,14 +84,76 @@ public struct ComposeOrchestrator: Sendable {
             try await withThrowingTaskGroup(of: Void.self) { group in
                 for serviceName in stage {
                     let spec = specs[serviceName]!
+                    let build = project.services[serviceName]?.build
                     group.addTask {
-                        try await ensureRunning(spec, serviceName: serviceName, existing: existing[spec.id], onEvent: onEvent)
+                        try await ensureRunning(spec, serviceName: serviceName, build: build, existing: existing[spec.id], onEvent: onEvent)
                     }
                 }
                 try await group.waitForAll()
             }
             // 次の段のサービスが起動直後に依存先を名前で引けるよう、段ごとに書き直す
             try await updateHosts(projectName: projectName)
+            try await waitUntilHealthy(stage.filter(healthGated(by: project).contains), in: project, specs: specs, onEvent: onEvent)
+        }
+    }
+
+    private func validateImages(_ project: ComposeProject) throws {
+        for (name, service) in project.services.sorted(by: { $0.key < $1.key }) {
+            if service.build != nil && builder == nil { throw ComposeError.buildNotAllowed(service: name) }
+            if service.image == nil && service.build == nil { throw ComposeError.missingImage(service: name) }
+        }
+    }
+
+    static func validateHealthDependencies(_ project: ComposeProject) throws {
+        for (dependent, service) in project.services.sorted(by: { $0.key < $1.key }) {
+            if let missing = service.healthyDependencies.sorted().first(where: { project.services[$0]?.healthcheck == nil }) {
+                throw ComposeError.missingHealthcheck(service: missing, dependent: dependent)
+            }
+        }
+    }
+
+    /// どれかのサービスから service_healthy で待たれているサービス。待たれていない healthcheck は起動を遅らせない。
+    private func healthGated(by project: ComposeProject) -> Set<String> {
+        Set(project.services.values.flatMap(\.healthyDependencies))
+    }
+
+    private func waitUntilHealthy(_ serviceNames: [String], in project: ComposeProject, specs: [String: ContainerSpec], onEvent: @escaping EventHandler) async throws {
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            for name in serviceNames {
+                guard let check = project.services[name]?.healthcheck, let id = specs[name]?.id else { continue }
+                group.addTask {
+                    await onEvent(.waitingUntilHealthy(service: name))
+                    try await pollHealth(containerID: id, serviceName: name, check: check)
+                    await onEvent(.healthy(service: name))
+                }
+            }
+            try await group.waitForAll()
+        }
+    }
+
+    private func pollHealth(containerID: String, serviceName: String, check: ComposeHealthcheck) async throws {
+        var failures = 0
+        var elapsed = Duration.zero
+        while true {
+            if try await isHealthy(containerID: containerID, check: check) { return }
+            if elapsed >= check.startPeriod {
+                failures += 1
+                if failures >= check.retries { throw ComposeError.unhealthy(service: serviceName) }
+            }
+            try await sleep(check.interval)
+            elapsed += check.interval
+        }
+    }
+
+    private func isHealthy(containerID: String, check: ComposeHealthcheck) async throws -> Bool {
+        do {
+            let result = try await runtime.exec(id: containerID, command: check.command, timeout: check.timeout)
+            return result.exitCode == 0 && !result.isTimedOut
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            // 起動直後はコマンドが見つからない・プロセスを作れないなどで失敗しうる。Docker と同じく1回の不合格として数える
+            return false
         }
     }
 
@@ -166,6 +242,7 @@ public struct ComposeOrchestrator: Sendable {
     private func ensureRunning(
         _ spec: ContainerSpec,
         serviceName: String,
+        build: ComposeBuild?,
         existing: ContainerSummary?,
         onEvent: @escaping EventHandler
     ) async throws {
@@ -174,6 +251,11 @@ public struct ComposeOrchestrator: Sendable {
             return
         }
         if existing == nil {
+            // 既存のコンテナは作り直さないので、ビルドしても使われない。新しく作るときだけビルドする
+            if let build, let builder {
+                try await builder.build(context: build.context, dockerfile: build.dockerfile, tag: spec.image)
+                await onEvent(.built(service: serviceName, tag: spec.image))
+            }
             try await runtime.create(spec)
             await onEvent(.created(service: serviceName, containerID: spec.id))
         }
@@ -188,7 +270,7 @@ public struct ComposeOrchestrator: Sendable {
         }
         return ContainerSpec(
             id: Self.containerID(projectName: projectName, service: serviceName),
-            image: service.image ?? "",
+            image: service.image ?? Self.defaultImageTag(projectName: projectName, service: serviceName),
             ports: service.ports,
             environment: service.environment,
             labels: labels,

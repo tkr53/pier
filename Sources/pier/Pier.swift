@@ -64,6 +64,9 @@ func printEvent(_ event: ComposeEvent) {
     case .alreadyRunning(let service, let id): print("• \(service)  実行中のため変更なし  (\(id))")
     case .stopped(let id): print("■ \(id)  停止")
     case .deleted(let id): print("✖ \(id)  削除")
+    case .built(let service, let tag): print("⚒ \(service)  ビルド  (\(tag))")
+    case .waitingUntilHealthy(let service): print("… \(service)  正常になるまで待機")
+    case .healthy(let service): print("✔ \(service)  正常")
     }
 }
 
@@ -74,7 +77,7 @@ extension Compose {
 
         func run() async throws {
             let projectName = try options.resolveProjectName()
-            let orchestrator = ComposeOrchestrator(runtime: makeCLIRuntime())
+            let orchestrator = ComposeOrchestrator(runtime: makeCLIRuntime(), builder: ContainerCLIImageBuilder())
             try await orchestrator.up(try options.loadProject(), projectName: projectName) { printEvent($0) }
         }
     }
@@ -120,6 +123,12 @@ extension ComposeError: CustomStringConvertible {
             "サービス名 \"\(name)\" は使えません（英数字で始まり、英数字・_・.・- だけを含む名前にしてください）"
         case .relativeHostPath(let service, let path):
             "サービス \(service) のマウント元 \(path) を絶対パスにできませんでした"
+        case .buildNotAllowed(let service):
+            "サービス \(service) の build はこの経路では使えません"
+        case .missingHealthcheck(let service, let dependent):
+            "\(dependent) は \(service) が正常になるのを待ちますが、\(service) に healthcheck がありません"
+        case .unhealthy(let service):
+            "サービス \(service) が正常になりませんでした。これに依存するサービスは起動していません"
         case .sharedNamedVolume(let volume, let services):
             "ボリューム \(volume) を \(services.joined(separator: "・")) が共有しています。apple/container の名前付きボリュームは同時に1つのコンテナにしか接続できないため、サービスごとに分けてください"
         }

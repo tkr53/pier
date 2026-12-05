@@ -1,0 +1,113 @@
+import ComposeKit
+import Foundation
+import RuntimeKit
+import Testing
+@testable import PierCore
+
+@Suite("ComposeOrchestrator: healthcheck と build")
+struct ComposeHealthAndBuildOrchestratorTests {
+    actor RecordingBuilder: ImageBuilder {
+        private(set) var builds: [(context: String, dockerfile: String?, tag: String)] = []
+        func build(context: String, dockerfile: String?, tag: String) async throws {
+            builds.append((context, dockerfile, tag))
+        }
+    }
+
+    final class Counter: @unchecked Sendable {
+        private let lock = NSLock()
+        private var count = 0
+        var value: Int { lock.withLock { count } }
+        func increment() -> Int { lock.withLock { count += 1; return count } }
+    }
+
+    private func healthyProject(retries: Int = 3) -> ComposeProject {
+        var db = ComposeService(image: "postgres")
+        db.healthcheck = ComposeHealthcheck(command: ["pg_isready"], retries: retries)
+        var app = ComposeService(image: "app", dependsOn: ["db"])
+        app.healthyDependencies = ["db"]
+        return ComposeProject(services: ["db": db, "app": app])
+    }
+
+    @Test("service_healthyの依存先が健康になるまで待ってから次を起動する")
+    func waitsForHealthyDependency() async throws {
+        let runtime = InMemoryContainerRuntime()
+        let attempts = Counter()
+        await runtime.setExecHandler { _, _ in
+            let attempt = attempts.increment()
+            return ExecResult(exitCode: attempt < 3 ? 1 : 0)
+        }
+        let orchestrator = ComposeOrchestrator(runtime: runtime, sleep: { _ in })
+
+        try await orchestrator.up(healthyProject(), projectName: "shop")
+
+        #expect(attempts.value == 3)
+        #expect(try await runtime.list().filter { $0.status == .running }.count == 2)
+    }
+
+    @Test("リトライを使い切ったらエラーにし、依存する側は起動しない")
+    func failsWhenDependencyStaysUnhealthy() async throws {
+        let runtime = InMemoryContainerRuntime()
+        await runtime.setExecHandler { _, _ in ExecResult(exitCode: 1) }
+        let orchestrator = ComposeOrchestrator(runtime: runtime, sleep: { _ in })
+
+        await #expect(throws: ComposeError.unhealthy(service: "db")) {
+            try await orchestrator.up(healthyProject(retries: 2), projectName: "shop")
+        }
+        #expect(try await runtime.list().map(\.id) == ["shop-db"])
+    }
+
+    @Test("healthcheckのない依存先にservice_healthyを付けるとエラーにする")
+    func rejectsHealthyConditionWithoutHealthcheck() async throws {
+        var project = healthyProject()
+        project.services["db"]?.healthcheck = nil
+
+        await #expect(throws: ComposeError.missingHealthcheck(service: "db", dependent: "app")) {
+            try await ComposeOrchestrator(runtime: InMemoryContainerRuntime()).up(project, projectName: "shop")
+        }
+    }
+
+    @Test("buildのあるサービスは作成前にビルドし、imageがなければプロジェクト名とサービス名でタグを付ける")
+    func buildsBeforeCreating() async throws {
+        let runtime = InMemoryContainerRuntime()
+        let builder = RecordingBuilder()
+        var app = ComposeService()
+        app.build = ComposeBuild(context: "/work/app", dockerfile: "Containerfile")
+        var tagged = ComposeService(image: "me/api:dev")
+        tagged.build = ComposeBuild(context: "/work/api")
+
+        try await ComposeOrchestrator(runtime: runtime, builder: builder)
+            .up(ComposeProject(services: ["app": app, "api": tagged]), projectName: "shop")
+
+        let builds = await builder.builds.sorted { $0.tag < $1.tag }
+        #expect(builds.map(\.tag) == ["me/api:dev", "shop-app:latest"])
+        #expect(builds.last?.dockerfile == "Containerfile")
+        #expect(await runtime.spec(for: "shop-app")?.image == "shop-app:latest")
+    }
+
+    @Test("ビルドの手段がないとき（MCP）はbuildのあるサービスを拒否する")
+    func rejectsBuildWithoutBuilder() async throws {
+        var app = ComposeService()
+        app.build = ComposeBuild(context: "/work/app")
+        let runtime = InMemoryContainerRuntime()
+
+        await #expect(throws: ComposeError.buildNotAllowed(service: "app")) {
+            try await ComposeOrchestrator(runtime: runtime).up(ComposeProject(services: ["app": app]), projectName: "shop")
+        }
+        #expect(try await runtime.list().isEmpty)
+    }
+
+    @Test("既にあるコンテナは作り直さないのでビルドもしない")
+    func skipsBuildForExistingContainer() async throws {
+        let runtime = InMemoryContainerRuntime()
+        let builder = RecordingBuilder()
+        var app = ComposeService()
+        app.build = ComposeBuild(context: "/work/app")
+        let project = ComposeProject(services: ["app": app])
+        let orchestrator = ComposeOrchestrator(runtime: runtime, builder: builder)
+
+        try await orchestrator.up(project, projectName: "shop")
+        try await orchestrator.up(project, projectName: "shop")
+
+        #expect(await builder.builds.count == 1)
+    }
+}

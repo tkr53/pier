@@ -95,19 +95,26 @@ extension ComposeVolume: Decodable {
 }
 
 extension ComposeProject {
-    /// 相対パスは Compose ファイルの場所が基準。解析時点では場所を知らないので、ファイルを読んだ側で解決する。
+    /// 相対パス（ボリュームのマウント元と build の context）は Compose ファイルの場所が基準。解析時点では場所を知らないので、ファイルを読んだ側で解決する。
     public func resolvingHostPaths(relativeTo directory: URL) -> ComposeProject {
         var resolved = self
         for (name, service) in services {
+            if let build = service.build {
+                resolved.services[name]?.build?.context = Self.absolutePath(build.context, relativeTo: directory)
+            }
             resolved.services[name]?.volumes = service.volumes.map { volume in
                 guard case .hostPath(let path) = volume.source else { return volume }
-                let expanded = (path as NSString).expandingTildeInPath
-                let absolute = expanded.hasPrefix("/") ? URL(fileURLWithPath: expanded) : directory.appendingPathComponent(expanded)
                 var copy = volume
-                copy.source = .hostPath(absolute.standardizedFileURL.path)
+                copy.source = .hostPath(Self.absolutePath(path, relativeTo: directory))
                 return copy
             }
         }
         return resolved
+    }
+
+    private static func absolutePath(_ path: String, relativeTo directory: URL) -> String {
+        let expanded = (path as NSString).expandingTildeInPath
+        let absolute = expanded.hasPrefix("/") ? URL(fileURLWithPath: expanded) : directory.appendingPathComponent(expanded)
+        return absolute.standardizedFileURL.path
     }
 }
