@@ -1,4 +1,5 @@
 import Foundation
+import ComposeKit
 import PierCore
 
 /// apple/container のビルドは BuildKit のビルダーコンテナと gRPC で話すため XPC の API がなく、公式 CLI に任せる。
@@ -15,9 +16,13 @@ struct ContainerCLIImageBuilder: ImageBuilder {
         var description: String { "container コマンドが見つかりません。apple/container をインストールしてください" }
     }
 
-    func build(context: String, dockerfile: String?, tag: String) async throws {
+    func build(_ build: ComposeBuild, tag: String) async throws {
+        let context = build.context
         var arguments = ["build", "--tag", tag]
-        if let dockerfile {
+        if let target = build.target {
+            arguments += ["--target", target]
+        }
+        if let dockerfile = build.dockerfile {
             // container build の -f はカレントディレクトリ基準なので、Compose と同じく context 基準の絶対パスにする
             let path = dockerfile.hasPrefix("/") ? dockerfile : URL(fileURLWithPath: context).appendingPathComponent(dockerfile).path
             arguments += ["--file", path]

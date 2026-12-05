@@ -268,7 +268,7 @@ public struct ComposeOrchestrator: Sendable {
         if existing == nil {
             // 既存のコンテナは作り直さないので、ビルドしても使われない。新しく作るときだけビルドする
             if let build, let builder {
-                try await builder.build(context: build.context, dockerfile: build.dockerfile, tag: spec.image)
+                try await builder.build(build, tag: spec.image)
                 await onEvent(.built(service: serviceName, tag: spec.image))
             }
             try await runtime.create(spec)

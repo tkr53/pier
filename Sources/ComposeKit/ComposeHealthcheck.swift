@@ -113,16 +113,19 @@ enum ComposeDuration {
 public struct ComposeBuild: Sendable, Equatable {
     public var context: String
     public var dockerfile: String?
+    /// マルチステージの Dockerfile でビルドするステージ。nil なら最後のステージ。
+    public var target: String?
 
-    public init(context: String, dockerfile: String? = nil) {
+    public init(context: String, dockerfile: String? = nil, target: String? = nil) {
         self.context = context
         self.dockerfile = dockerfile
+        self.target = target
     }
 }
 
 extension ComposeBuild: Decodable {
     private enum CodingKeys: String, CodingKey {
-        case context, dockerfile
+        case context, dockerfile, target
     }
 
     public init(from decoder: any Decoder) throws {
@@ -133,7 +136,8 @@ extension ComposeBuild: Decodable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         self.init(
             context: try container.decodeIfPresent(String.self, forKey: .context) ?? ".",
-            dockerfile: try container.decodeIfPresent(String.self, forKey: .dockerfile)
+            dockerfile: try container.decodeIfPresent(String.self, forKey: .dockerfile),
+            target: try container.decodeIfPresent(String.self, forKey: .target)
         )
     }
 }
