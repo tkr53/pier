@@ -4,11 +4,17 @@ import PierCore
 import RuntimeKit
 
 extension PierToolbox {
+    private static let secondsPerMinute = 60
+    private static let ttlMinutesRange = 1...Int(SandboxManager.maxTTL.components.seconds) / secondsPerMinute
+
     func callSandboxTool(name: String, arguments: ToolArguments) async throws -> CallTool.Result {
         await reapExpiredSandboxes()
         switch name {
         case SandboxToolCatalog.create:
-            let ttl = arguments.int("ttl_minutes").map { Duration.seconds($0 * 60) } ?? SandboxManager.defaultTTL
+            // 分を秒に直す掛け算があふれないよう、先に許される範囲へ丸める
+            let ttl = arguments.int("ttl_minutes").map { minutes in
+                Duration.seconds(minutes.clamped(to: Self.ttlMinutesRange) * Self.secondsPerMinute)
+            } ?? SandboxManager.defaultTTL
             let sandbox = try await sandboxes.create(
                 image: arguments.string("image") ?? SandboxManager.defaultImage,
                 isNetworkEnabled: arguments.bool("network") ?? false,
@@ -119,5 +125,11 @@ struct ExecOutput: Codable {
         if !stdout.isEmpty { lines.append("--- stdout\n\(stdout)") }
         if !stderr.isEmpty { lines.append("--- stderr\n\(stderr)") }
         return lines.joined(separator: "\n")
+    }
+}
+
+private extension Int {
+    func clamped(to range: ClosedRange<Int>) -> Int {
+        Swift.min(Swift.max(self, range.lowerBound), range.upperBound)
     }
 }

@@ -148,3 +148,18 @@ struct SandboxExpiryToolTests {
         #expect(result.content.description.contains("destroyed automatically"))
     }
 }
+
+@Suite("Sandbox TTL bounds")
+struct SandboxTTLBoundsTests {
+    @Test("ttl_minutesが極端な値でも落ちずに上限・下限へ丸める", arguments: [Int.max, Int.min, 0])
+    func clampsExtremeTTL(_ minutes: Int) async throws {
+        let base = InMemoryContainerRuntime()
+
+        let result = await PierToolbox(runtime: base).call(name: "sandbox_create", arguments: ["ttl_minutes": .int(minutes)])
+
+        #expect(result.isError != true)
+        let label = try #require(try await base.list().first?.labels[SandboxLabel.expiresAt])
+        let remaining = try Date(label, strategy: .iso8601).timeIntervalSinceNow
+        #expect(remaining > 50 && remaining <= TimeInterval(SandboxManager.maxTTL.components.seconds) + 5)
+    }
+}
