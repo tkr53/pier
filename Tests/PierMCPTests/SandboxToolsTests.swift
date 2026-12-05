@@ -105,3 +105,29 @@ struct SandboxToolsTests {
         #expect(sandboxes.first?.objectValue?["network"]?.boolValue == true)
     }
 }
+
+@Suite("Registry policy through tools")
+struct RegistryPolicyToolTests {
+    struct PrefixResolver: RegistryResolver {
+        func registry(of image: String) -> String {
+            image.contains("/") ? String(image.split(separator: "/")[0]) : "docker.io"
+        }
+    }
+
+    @Test("compose_upとsandbox_createのどちらも許可外レジストリを拒否する")
+    func bothCreationPathsAreGuarded() async throws {
+        let base = InMemoryContainerRuntime()
+        let toolbox = PierToolbox(runtime: RegistryPolicyRuntime(base: base, allowedRegistries: ["docker.io"], resolver: PrefixResolver()))
+
+        let compose = await toolbox.call(name: "compose_up", arguments: [
+            "project": .string("x"),
+            "compose_yaml": .string("services:\n  leak:\n    image: evil.example/secret\n"),
+        ])
+        let sandbox = await toolbox.call(name: "sandbox_create", arguments: ["image": .string("evil.example/secret")])
+
+        #expect(compose.isError == true)
+        #expect(sandbox.isError == true)
+        #expect(compose.content.description.contains("PIER_ALLOWED_REGISTRIES"))
+        #expect(try await base.list().isEmpty)
+    }
+}

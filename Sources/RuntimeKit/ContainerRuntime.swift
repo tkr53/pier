@@ -115,4 +115,5 @@ public enum ContainerRuntimeError: Error, Equatable {
     case notFound(id: String)
     case notRunning(id: String)
     case fileNotFound(id: String, path: String)
+    case registryNotAllowed(String)
 }

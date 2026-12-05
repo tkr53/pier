@@ -16,6 +16,8 @@ let package = Package(
         .package(url: "https://github.com/jpsim/Yams.git", from: "6.2.1"),
         // デーモン(1.7.1)とXPCメッセージ形式を一致させるため完全一致で固定する
         .package(url: "https://github.com/apple/container.git", exact: "1.7.1"),
+        // apple/container 1.7.1 が固定している版に合わせる（イメージ参照の解釈を取得側と一致させるため）
+        .package(url: "https://github.com/apple/containerization.git", exact: "0.54.0"),
         .package(url: "https://github.com/apple/swift-argument-parser.git", from: "1.7.0"),
         .package(url: "https://github.com/apple/swift-log.git", from: "1.10.1"),
         .package(url: "https://github.com/modelcontextprotocol/swift-sdk.git", from: "0.12.1"),
@@ -33,6 +35,7 @@ let package = Package(
                 "RuntimeKit",
                 .product(name: "ContainerAPIClient", package: "container"),
                 .product(name: "ContainerResource", package: "container"),
+                .product(name: "ContainerizationOCI", package: "containerization"),
                 .product(name: "ArgumentParser", package: "swift-argument-parser"),
                 .product(name: "Logging", package: "swift-log"),
             ]

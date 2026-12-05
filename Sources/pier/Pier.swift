@@ -72,7 +72,7 @@ extension Compose {
 
         func run() async throws {
             let projectName = try options.resolveProjectName()
-            let orchestrator = ComposeOrchestrator(runtime: XPCContainerRuntime())
+            let orchestrator = ComposeOrchestrator(runtime: makeCLIRuntime())
             try await orchestrator.up(try options.loadProject(), projectName: projectName) { printEvent($0) }
         }
     }
@@ -82,7 +82,7 @@ extension Compose {
         @OptionGroup var options: ProjectOptions
 
         func run() async throws {
-            let orchestrator = ComposeOrchestrator(runtime: XPCContainerRuntime())
+            let orchestrator = ComposeOrchestrator(runtime: makeCLIRuntime())
             try await orchestrator.down(projectName: try options.resolveProjectName()) { printEvent($0) }
         }
     }
@@ -92,7 +92,7 @@ extension Compose {
         @OptionGroup var options: ProjectOptions
 
         func run() async throws {
-            let orchestrator = ComposeOrchestrator(runtime: XPCContainerRuntime())
+            let orchestrator = ComposeOrchestrator(runtime: makeCLIRuntime())
             let containers = try await orchestrator.ps(projectName: try options.resolveProjectName())
             let header = ["SERVICE", "CONTAINER", "STATUS", "IMAGE"]
             let rows = containers.map { [$0.labels[ComposeLabel.service] ?? "-", $0.id, $0.status.rawValue, $0.image] }
@@ -102,4 +102,9 @@ extension Compose {
             }
         }
     }
+}
+
+/// 人が操作した記録もエージェントの操作と同じログに流し、GUIで並べて見られるようにする。
+func makeCLIRuntime() -> any ContainerRuntime {
+    ActivityRecordingRuntime(base: XPCContainerRuntime(), log: FileActivityLog(), actor: .cli)
 }

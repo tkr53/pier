@@ -31,30 +31,6 @@ struct SandboxManagerTests {
         #expect(spec.image == "python:3.13-alpine")
     }
 
-    @Test("許可リストにないレジストリのイメージは取得前に拒否する", arguments: [
-        ("evil.example/leak-secret:latest", "evil.example"),
-        ("ghcr.io/someone/tool", "ghcr.io"),
-        ("localhost:5000/img", "localhost:5000"),
-    ])
-    func rejectsImageFromUnlistedRegistry(image: String, registry: String) async throws {
-        let runtime = InMemoryContainerRuntime()
-
-        await #expect(throws: SandboxError.registryNotAllowed(registry)) {
-            try await SandboxManager(runtime: runtime).create(image: image)
-        }
-        #expect(try await runtime.list().isEmpty)
-    }
-
-    @Test("レジストリを省略したイメージはdocker.ioとして扱い、許可リストは差し替えられる")
-    func resolvesDefaultRegistryAndCustomAllowList() async throws {
-        let runtime = InMemoryContainerRuntime()
-
-        _ = try await SandboxManager(runtime: runtime).create(image: "python:3.13-alpine")
-        _ = try await SandboxManager(runtime: runtime, allowedRegistries: ["ghcr.io"]).create(image: "ghcr.io/someone/tool")
-
-        #expect(try await runtime.list().count == 2)
-    }
-
     @Test("execはサンドボックス内でコマンドを実行し、結果を返す")
     func execRunsCommandInSandbox() async throws {
         let runtime = InMemoryContainerRuntime()
