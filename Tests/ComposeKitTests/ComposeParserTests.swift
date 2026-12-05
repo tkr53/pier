@@ -71,6 +71,21 @@ struct ComposeParserTests {
         ])
     }
 
+    @Test("environmentのリストでキーが空のエントリはクラッシュせずエラーになる", arguments: ["\"\"", "\"=value\""])
+    func rejectsEnvironmentEntryWithoutKey(entry: String) {
+        let yaml = """
+        services:
+          db:
+            image: postgres
+            environment:
+              - \(entry)
+        """
+
+        #expect(throws: DecodingError.self) {
+            try ComposeParser.parse(yaml)
+        }
+    }
+
     @Test("environmentの数値は文字列として扱う")
     func parsesNumericEnvironmentValueAsString() throws {
         let yaml = """

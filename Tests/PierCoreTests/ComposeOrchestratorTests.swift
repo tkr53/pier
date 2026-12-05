@@ -110,6 +110,17 @@ struct ComposeOrchestratorTests {
         #expect(await runtime.operations.isEmpty)
     }
 
+    @Test("コンテナIDやラベルに使えない文字を含むサービス名は起動前にエラーになる", arguments: ["web app", "a=b", "x,y", "-p", ".hidden", ""])
+    func upRejectsInvalidServiceName(serviceName: String) async throws {
+        let runtime = RecordingRuntime()
+        let project = ComposeProject(services: [serviceName: ComposeService(image: "nginx")])
+
+        await #expect(throws: ComposeError.invalidServiceName(serviceName)) {
+            try await ComposeOrchestrator(runtime: runtime).up(project, projectName: "shop")
+        }
+        #expect(await runtime.operations.isEmpty)
+    }
+
     @Test("psとdownは指定したプロジェクトのコンテナだけを対象にする")
     func psAndDownAreScopedToProject() async throws {
         let runtime = RecordingRuntime()

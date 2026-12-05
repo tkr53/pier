@@ -9,6 +9,7 @@ public enum ComposeLabel {
 
 public enum ComposeError: Error, Equatable {
     case missingImage(service: String)
+    case invalidServiceName(String)
 }
 
 public enum ComposeEvent: Sendable, Equatable {
@@ -36,11 +37,19 @@ public struct ComposeOrchestrator: Sendable {
         "\(projectName)-\(service)"
     }
 
+    static func isValidServiceName(_ name: String) -> Bool {
+        name.wholeMatch(of: #/[A-Za-z0-9][A-Za-z0-9_.-]*/#) != nil
+    }
+
     public func up(
         _ project: ComposeProject,
         projectName: String,
         onEvent: @escaping EventHandler = { _ in }
     ) async throws {
+        // サービス名はコンテナIDと --label の値にそのまま入るため、apple/containerのID規則に合うものだけを通す
+        if let invalidName = project.services.keys.sorted().first(where: { !Self.isValidServiceName($0) }) {
+            throw ComposeError.invalidServiceName(invalidName)
+        }
         if let serviceWithoutImage = project.services.keys.sorted().first(where: { project.services[$0]?.image == nil }) {
             throw ComposeError.missingImage(service: serviceWithoutImage)
         }

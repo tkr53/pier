@@ -8,6 +8,10 @@ public enum ComposeParser {
 
 public struct ComposeProject: Sendable, Equatable, Decodable {
     public var services: [String: ComposeService]
+
+    public init(services: [String: ComposeService]) {
+        self.services = services
+    }
 }
 
 public struct ComposeService: Sendable, Equatable, Decodable {
@@ -70,9 +74,17 @@ struct KeyValueList: Decodable {
         }
         let entries = try container.decode([String].self)
         values = Dictionary(
-            entries.map { entry in
-                let parts = entry.split(separator: "=", maxSplits: 1)
-                return (String(parts[0]), parts.count > 1 ? String(parts[1]) : "")
+            try entries.map { entry in
+                let separatorIndex = entry.firstIndex(of: "=") ?? entry.endIndex
+                let key = String(entry[..<separatorIndex])
+                guard !key.isEmpty else {
+                    throw DecodingError.dataCorruptedError(
+                        in: container,
+                        debugDescription: "environment entry \"\(entry)\" has no variable name; use KEY=value"
+                    )
+                }
+                let value = separatorIndex < entry.endIndex ? String(entry[entry.index(after: separatorIndex)...]) : ""
+                return (key, value)
             },
             uniquingKeysWith: { _, last in last }
         )
