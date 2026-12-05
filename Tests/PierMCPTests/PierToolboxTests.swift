@@ -1,0 +1,118 @@
+import MCP
+import RuntimeKit
+import Testing
+@testable import PierMCP
+
+@Suite("PierToolbox")
+struct PierToolboxTests {
+    private let shopYAML = """
+    services:
+      web:
+        image: nginx
+        depends_on: [db]
+      db:
+        image: postgres
+    """
+
+    private func text(of result: CallTool.Result) -> String {
+        result.content.compactMap {
+            if case .text(let text, _, _) = $0 { return text }
+            return nil
+        }.joined(separator: "\n")
+    }
+
+    @Test("ツール一覧は破壊的操作と読み取り専用操作をアノテーションで区別する")
+    func toolsDeclareSafetyAnnotations() {
+        let tools = Dictionary(uniqueKeysWithValues: PierToolbox(runtime: InMemoryContainerRuntime()).tools.map { ($0.name, $0) })
+
+        #expect(Set(tools.keys) == ["list_containers", "compose_up", "compose_ps", "compose_down", "container_logs"])
+        #expect(tools["list_containers"]?.annotations.readOnlyHint == true)
+        #expect(tools["compose_ps"]?.annotations.readOnlyHint == true)
+        #expect(tools["container_logs"]?.annotations.readOnlyHint == true)
+        #expect(tools["compose_down"]?.annotations.destructiveHint == true)
+        #expect(tools["compose_up"]?.annotations.idempotentHint == true)
+    }
+
+    @Test("compose_upはインラインのYAMLでサービスを起動し、発生した操作を構造化して返す")
+    func composeUpWithInlineYAML() async throws {
+        let runtime = InMemoryContainerRuntime()
+        let toolbox = PierToolbox(runtime: runtime)
+
+        let result = await toolbox.call(name: "compose_up", arguments: [
+            "project": .string("shop"),
+            "compose_yaml": .string(shopYAML),
+        ])
+
+        #expect(result.isError != true)
+        #expect(try await runtime.list().map(\.status) == [.running, .running])
+        let events = result.structuredContent?.objectValue?["events"]?.arrayValue ?? []
+        #expect(events.count == 4)
+    }
+
+    @Test("compose_psはサービス名と状態を返す")
+    func composePsReturnsServices() async throws {
+        let toolbox = PierToolbox(runtime: InMemoryContainerRuntime())
+        _ = await toolbox.call(name: "compose_up", arguments: ["project": .string("shop"), "compose_yaml": .string(shopYAML)])
+
+        let result = await toolbox.call(name: "compose_ps", arguments: ["project": .string("shop")])
+
+        let containers = result.structuredContent?.objectValue?["containers"]?.arrayValue ?? []
+        let services = containers.compactMap { $0.objectValue?["service"]?.stringValue }
+        #expect(services == ["db", "web"])
+        #expect(text(of: result).contains("shop-web"))
+    }
+
+    @Test("compose_downはプロジェクトのコンテナを削除する")
+    func composeDownRemovesProject() async throws {
+        let runtime = InMemoryContainerRuntime()
+        let toolbox = PierToolbox(runtime: runtime)
+        _ = await toolbox.call(name: "compose_up", arguments: ["project": .string("shop"), "compose_yaml": .string(shopYAML)])
+
+        let result = await toolbox.call(name: "compose_down", arguments: ["project": .string("shop")])
+
+        #expect(result.isError != true)
+        #expect(try await runtime.list().isEmpty)
+    }
+
+    @Test("container_logsは末尾の指定行数を返す")
+    func containerLogsReturnsTail() async throws {
+        let runtime = InMemoryContainerRuntime()
+        try await runtime.create(ContainerSpec(id: "app", image: "alpine"))
+        for number in 1...5 { await runtime.appendLog(id: "app", line: "line \(number)") }
+
+        let result = await PierToolbox(runtime: runtime).call(name: "container_logs", arguments: [
+            "id": .string("app"),
+            "tail": .int(2),
+        ])
+
+        #expect(text(of: result) == "line 4\nline 5")
+    }
+
+    @Test("必須引数がなければ、どの引数が足りないかをエラーで返す")
+    func reportsMissingArgument() async {
+        let result = await PierToolbox(runtime: InMemoryContainerRuntime()).call(name: "compose_ps", arguments: [:])
+
+        #expect(result.isError == true)
+        #expect(text(of: result).contains("project"))
+    }
+
+    @Test("Composeの不備はサービス名つきのエラーで返し、エージェントが修正できるようにする")
+    func reportsComposeProblemWithServiceName() async {
+        let result = await PierToolbox(runtime: InMemoryContainerRuntime()).call(name: "compose_up", arguments: [
+            "project": .string("shop"),
+            "compose_yaml": .string("services:\n  app:\n    build: .\n"),
+        ])
+
+        #expect(result.isError == true)
+        #expect(text(of: result).contains("app"))
+        #expect(text(of: result).contains("image"))
+    }
+
+    @Test("未知のツール名はエラーで返す")
+    func reportsUnknownTool() async {
+        let result = await PierToolbox(runtime: InMemoryContainerRuntime()).call(name: "rm_rf", arguments: nil)
+
+        #expect(result.isError == true)
+        #expect(text(of: result).contains("rm_rf"))
+    }
+}

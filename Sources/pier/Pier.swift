@@ -9,7 +9,7 @@ import RuntimeXPC
 struct Pier: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         abstract: "apple/container 向けの Compose 互換ツール",
-        subcommands: [Compose.self]
+        subcommands: [Compose.self, MCPServe.self]
     )
 }
 

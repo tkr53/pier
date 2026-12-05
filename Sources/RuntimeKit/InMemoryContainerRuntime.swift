@@ -1,6 +1,7 @@
 /// 実VMを起動せずにCore層・MCP層をテストするための実装。
 public actor InMemoryContainerRuntime: ContainerRuntime {
     private var containers: [String: ContainerSummary] = [:]
+    private var logLines: [String: [String]] = [:]
 
     public init() {}
 
@@ -23,6 +24,15 @@ public actor InMemoryContainerRuntime: ContainerRuntime {
 
     public func delete(id: String) throws {
         guard containers.removeValue(forKey: id) != nil else { throw ContainerRuntimeError.notFound(id: id) }
+    }
+
+    public func logs(id: String, tailLines: Int) throws -> [String] {
+        guard containers[id] != nil else { throw ContainerRuntimeError.notFound(id: id) }
+        return Array((logLines[id] ?? []).suffix(tailLines))
+    }
+
+    public func appendLog(id: String, line: String) {
+        logLines[id, default: []].append(line)
     }
 
     private func updateStatus(id: String, to status: ContainerStatus) throws {

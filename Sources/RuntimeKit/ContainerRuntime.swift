@@ -5,6 +5,8 @@ public protocol ContainerRuntime: Sendable {
     func start(id: String) async throws
     func stop(id: String) async throws
     func delete(id: String) async throws
+    /// 末尾から最大 tailLines 行を古い順で返す。
+    func logs(id: String, tailLines: Int) async throws -> [String]
 }
 
 public struct ContainerSpec: Sendable, Equatable {

@@ -30,6 +30,10 @@ actor RecordingRuntime: ContainerRuntime {
         try await inner.delete(id: id)
     }
 
+    func logs(id: String, tailLines: Int) async throws -> [String] {
+        try await inner.logs(id: id, tailLines: tailLines)
+    }
+
     func index(of operation: String) -> Int? { operations.firstIndex(of: operation) }
 }
 

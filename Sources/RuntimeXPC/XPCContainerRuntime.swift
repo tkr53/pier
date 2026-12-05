@@ -1,4 +1,5 @@
 import ArgumentParser
+import Foundation
 import ContainerAPIClient
 import ContainerResource
 import Logging
@@ -55,6 +56,14 @@ public struct XPCContainerRuntime: ContainerRuntime {
 
     public func delete(id: String) async throws {
         try await client.delete(id: id)
+    }
+
+    public func logs(id: String, tailLines: Int) async throws -> [String] {
+        // logs(id:) は [コンテナのstdio, ブートログ] を返す
+        guard let stdioLog = try await client.logs(id: id).first,
+              let data = try stdioLog.readToEnd() else { return [] }
+        let lines = String(decoding: data, as: UTF8.self).split(whereSeparator: \.isNewline).map(String.init)
+        return Array(lines.suffix(tailLines))
     }
 
     static func processArguments(for spec: ContainerSpec) -> [String] {

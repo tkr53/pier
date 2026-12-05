@@ -8,6 +8,7 @@ let package = Package(
         .library(name: "ComposeKit", targets: ["ComposeKit"]),
         .library(name: "RuntimeKit", targets: ["RuntimeKit"]),
         .library(name: "PierCore", targets: ["PierCore"]),
+        .library(name: "PierMCP", targets: ["PierMCP"]),
         .executable(name: "pier", targets: ["pier"]),
     ],
     dependencies: [
@@ -16,6 +17,7 @@ let package = Package(
         .package(url: "https://github.com/apple/container.git", exact: "1.7.1"),
         .package(url: "https://github.com/apple/swift-argument-parser.git", from: "1.7.0"),
         .package(url: "https://github.com/apple/swift-log.git", from: "1.10.1"),
+        .package(url: "https://github.com/modelcontextprotocol/swift-sdk.git", from: "0.12.1"),
     ],
     targets: [
         .target(
@@ -34,13 +36,24 @@ let package = Package(
                 .product(name: "Logging", package: "swift-log"),
             ]
         ),
+        .target(
+            name: "PierMCP",
+            dependencies: [
+                "ComposeKit",
+                "PierCore",
+                "RuntimeKit",
+                .product(name: "MCP", package: "swift-sdk"),
+            ]
+        ),
         .executableTarget(
             name: "pier",
             dependencies: [
                 "ComposeKit",
                 "PierCore",
+                "PierMCP",
                 "RuntimeXPC",
                 .product(name: "ArgumentParser", package: "swift-argument-parser"),
+                .product(name: "MCP", package: "swift-sdk"),
             ]
         ),
         .testTarget(
@@ -50,6 +63,10 @@ let package = Package(
         .testTarget(
             name: "PierCoreTests",
             dependencies: ["PierCore"]
+        ),
+        .testTarget(
+            name: "PierMCPTests",
+            dependencies: ["PierMCP", .product(name: "MCP", package: "swift-sdk")]
         ),
     ]
 )

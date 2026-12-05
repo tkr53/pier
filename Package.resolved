@@ -1,5 +1,5 @@
 {
-  "originHash" : "78fe21ab218e652098e997da6cda3bd91b3178f80ad406997e165212ae3fbd5e",
+  "originHash" : "4b7d182f539fe764983f5a1a3a092a8e2e70cd3dcfc199a3c9be12ca6b64b9bb",
   "pins" : [
     {
       "identity" : "async-http-client",
@@ -26,6 +26,15 @@
       "state" : {
         "revision" : "baf212e5a8e432e539beee325050aa26443a154d",
         "version" : "0.54.0"
+      }
+    },
+    {
+      "identity" : "eventsource",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/mattt/eventsource.git",
+      "state" : {
+        "revision" : "c3c9534a38895f13a6fd929ea18619c97f889631",
+        "version" : "1.6.1"
       }
     },
     {
@@ -251,6 +260,15 @@
       "state" : {
         "revision" : "e4042831ebb4b6774a88d8c7fa75df6e1b25cd1b",
         "version" : "1.42.1"
+      }
+    },
+    {
+      "identity" : "swift-sdk",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/modelcontextprotocol/swift-sdk.git",
+      "state" : {
+        "revision" : "a0ae212ebf6eab5f754c3129608bc5557637e605",
+        "version" : "0.12.1"
       }
     },
     {
