@@ -11,6 +11,7 @@ let package = Package(
         .library(name: "PierMCP", targets: ["PierMCP"]),
         .library(name: "PierDashboard", targets: ["PierDashboard"]),
         .executable(name: "pier", targets: ["pier"]),
+        .executable(name: "PierApp", targets: ["PierApp"]),
     ],
     dependencies: [
         .package(url: "https://github.com/jpsim/Yams.git", from: "6.2.1"),
@@ -23,6 +24,10 @@ let package = Package(
         .package(url: "https://github.com/modelcontextprotocol/swift-sdk.git", from: "0.12.1"),
     ],
     targets: [
+        .executableTarget(
+            name: "PierApp",
+            dependencies: ["PierCore", "PierDashboard", "RuntimeKit", "RuntimeXPC"]
+        ),
         .target(
             name: "ComposeKit",
             dependencies: [.product(name: "Yams", package: "Yams")]
