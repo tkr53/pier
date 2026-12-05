@@ -1,0 +1,105 @@
+import ArgumentParser
+import ComposeKit
+import Foundation
+import PierCore
+import RuntimeKit
+import RuntimeXPC
+
+@main
+struct Pier: AsyncParsableCommand {
+    static let configuration = CommandConfiguration(
+        abstract: "apple/container 向けの Compose 互換ツール",
+        subcommands: [Compose.self]
+    )
+}
+
+struct Compose: AsyncParsableCommand {
+    static let configuration = CommandConfiguration(
+        abstract: "compose.yaml に定義したサービスを操作する",
+        subcommands: [Up.self, Down.self, PS.self]
+    )
+}
+
+struct ProjectOptions: ParsableArguments {
+    @Option(name: .shortAndLong, help: "Compose ファイルのパス（省略時はカレントディレクトリから探す）")
+    var file: String?
+
+    @Option(name: .shortAndLong, help: "プロジェクト名（省略時は Compose ファイルのあるディレクトリ名）")
+    var projectName: String?
+
+    static let defaultFileNames = ["compose.yaml", "compose.yml", "docker-compose.yaml", "docker-compose.yml"]
+
+    func resolveFileURL() throws -> URL {
+        if let file {
+            return URL(fileURLWithPath: file)
+        }
+        let currentDirectory = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+        let candidates = Self.defaultFileNames.map { currentDirectory.appendingPathComponent($0) }
+        guard let found = candidates.first(where: { FileManager.default.fileExists(atPath: $0.path) }) else {
+            throw ValidationError("Compose ファイルが見つかりません。\(Self.defaultFileNames.joined(separator: " / ")) を置くか -f で指定してください")
+        }
+        return found
+    }
+
+    func resolveProjectName() throws -> String {
+        let raw = try projectName ?? resolveFileURL().deletingLastPathComponent().lastPathComponent
+        let normalized = ComposeOrchestrator.normalizeProjectName(raw)
+        guard !normalized.isEmpty else {
+            throw ValidationError("プロジェクト名 \"\(raw)\" は使える文字（英数字・_・-）を含みません。-p で指定してください")
+        }
+        return normalized
+    }
+
+    func loadProject() throws -> ComposeProject {
+        try ComposeParser.parse(String(contentsOf: resolveFileURL(), encoding: .utf8))
+    }
+}
+
+func printEvent(_ event: ComposeEvent) {
+    switch event {
+    case .created(let service, let id): print("✚ \(service)  作成  (\(id))")
+    case .started(let service, let id): print("▶ \(service)  起動  (\(id))")
+    case .alreadyRunning(let service, let id): print("• \(service)  実行中のため変更なし  (\(id))")
+    case .stopped(let id): print("■ \(id)  停止")
+    case .deleted(let id): print("✖ \(id)  削除")
+    }
+}
+
+extension Compose {
+    struct Up: AsyncParsableCommand {
+        static let configuration = CommandConfiguration(abstract: "依存順にサービスを作成・起動する")
+        @OptionGroup var options: ProjectOptions
+
+        func run() async throws {
+            let projectName = try options.resolveProjectName()
+            let orchestrator = ComposeOrchestrator(runtime: XPCContainerRuntime())
+            try await orchestrator.up(try options.loadProject(), projectName: projectName) { printEvent($0) }
+        }
+    }
+
+    struct Down: AsyncParsableCommand {
+        static let configuration = CommandConfiguration(abstract: "プロジェクトのコンテナを停止・削除する")
+        @OptionGroup var options: ProjectOptions
+
+        func run() async throws {
+            let orchestrator = ComposeOrchestrator(runtime: XPCContainerRuntime())
+            try await orchestrator.down(projectName: try options.resolveProjectName()) { printEvent($0) }
+        }
+    }
+
+    struct PS: AsyncParsableCommand {
+        static let configuration = CommandConfiguration(commandName: "ps", abstract: "プロジェクトのコンテナ一覧を表示する")
+        @OptionGroup var options: ProjectOptions
+
+        func run() async throws {
+            let orchestrator = ComposeOrchestrator(runtime: XPCContainerRuntime())
+            let containers = try await orchestrator.ps(projectName: try options.resolveProjectName())
+            let header = ["SERVICE", "CONTAINER", "STATUS", "IMAGE"]
+            let rows = containers.map { [$0.labels[ComposeLabel.service] ?? "-", $0.id, $0.status.rawValue, $0.image] }
+            let widths = header.indices.map { column in ([header] + rows).map { $0[column].count }.max() ?? 0 }
+            for row in [header] + rows {
+                print(zip(row, widths).map { $0.padding(toLength: $1, withPad: " ", startingAt: 0) }.joined(separator: "  "))
+            }
+        }
+    }
+}
