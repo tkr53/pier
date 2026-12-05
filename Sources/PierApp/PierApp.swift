@@ -44,6 +44,9 @@ struct PierApp: App {
                 .labelStyle(.titleAndIcon)
         }
         .menuBarExtraStyle(.window)
+        Settings {
+            SettingsView()
+        }
     }
 }
 
