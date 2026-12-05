@@ -62,7 +62,12 @@ enum ComposeFileReader {
         }
         // 種別の確認と読み込みの間にパイプ等へ差し替えられないよう、先に開いてから開いた記述子を検査する。
         // O_NONBLOCK は書き手のいない名前付きパイプの open で待たされないため、O_NOFOLLOW は解決後のパスをリンクに差し替えられないため。
-        let descriptor = open(url.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
+        // デバイス等は open するだけで副作用がありうるため、開く前にも種別を確かめる（開いた後の fstat と二段構え）
+        var pathStatus = stat()
+        guard lstat(url.path, &pathStatus) == 0, (pathStatus.st_mode & S_IFMT) == S_IFREG else {
+            throw ToolFailure("compose_file at \(path) is not a regular file.")
+        }
+        let descriptor = open(url.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
         guard descriptor >= 0 else {
             throw ToolFailure("Could not open compose_file at \(path): \(String(cString: strerror(errno))).")
         }
