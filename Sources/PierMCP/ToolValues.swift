@@ -10,11 +10,31 @@ struct ToolArguments {
         self.values = values
     }
 
-    func requiredString(_ key: String) throws -> String {
-        guard let value = values[key]?.stringValue, !value.isEmpty else {
+    func requiredString(_ key: String, allowEmpty: Bool = false) throws -> String {
+        guard let value = values[key]?.stringValue, allowEmpty || !value.isEmpty else {
             throw ToolFailure("Missing required argument \"\(key)\".")
         }
         return value
+    }
+
+    func string(_ key: String) -> String? {
+        values[key]?.stringValue
+    }
+
+    func bool(_ key: String) -> Bool? {
+        values[key]?.boolValue
+    }
+
+    func requiredStringArray(_ key: String) throws -> [String] {
+        guard let items = values[key]?.arrayValue else {
+            throw ToolFailure("\"\(key)\" must be an array of strings, e.g. [\"ls\", \"-la\"].")
+        }
+        return try items.map { item in
+            guard let string = item.stringValue else {
+                throw ToolFailure("Every element of \"\(key)\" must be a string.")
+            }
+            return string
+        }
     }
 
     func int(_ key: String) -> Int? {

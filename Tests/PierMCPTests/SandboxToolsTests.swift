@@ -1,0 +1,107 @@
+import Foundation
+import MCP
+import PierCore
+import RuntimeKit
+import Testing
+@testable import PierMCP
+
+@Suite("Sandbox tools")
+struct SandboxToolsTests {
+    private func text(of result: CallTool.Result) -> String {
+        result.content.compactMap {
+            if case .text(let text, _, _) = $0 { return text }
+            return nil
+        }.joined(separator: "\n")
+    }
+
+    private func createSandbox(_ toolbox: PierToolbox, arguments: [String: Value] = [:]) async throws -> String {
+        let result = await toolbox.call(name: "sandbox_create", arguments: arguments)
+        return try #require(result.structuredContent?.objectValue?["id"]?.stringValue)
+    }
+
+    @Test("作成・書き込み・実行・読み出し・破棄を一通り行える")
+    func runsFullSandboxLifecycle() async throws {
+        let runtime = InMemoryContainerRuntime()
+        await runtime.setExecHandler { _, command in ExecResult(exitCode: 0, stdout: "ran \(command.joined(separator: " "))\n") }
+        let toolbox = PierToolbox(runtime: runtime)
+
+        let id = try await createSandbox(toolbox)
+        let write = await toolbox.call(name: "sandbox_write_file", arguments: [
+            "id": .string(id), "path": .string("/work/main.py"), "content": .string("print('hi')"),
+        ])
+        let exec = await toolbox.call(name: "sandbox_exec", arguments: [
+            "id": .string(id), "command": .array([.string("python3"), .string("/work/main.py")]),
+        ])
+        let read = await toolbox.call(name: "sandbox_read_file", arguments: ["id": .string(id), "path": .string("/work/main.py")])
+        let destroy = await toolbox.call(name: "sandbox_destroy", arguments: ["id": .string(id)])
+
+        #expect(write.isError != true)
+        #expect(exec.structuredContent?.objectValue?["stdout"]?.stringValue == "ran python3 /work/main.py\n")
+        #expect(text(of: read) == "print('hi')")
+        #expect(destroy.isError != true)
+        #expect(try await runtime.list().isEmpty)
+    }
+
+    @Test("sandbox_createはnetworkを指定したときだけネットワークを有効にする")
+    func createRespectsNetworkFlag() async throws {
+        let runtime = InMemoryContainerRuntime()
+        let toolbox = PierToolbox(runtime: runtime)
+
+        let offline = try await createSandbox(toolbox)
+        let online = try await createSandbox(toolbox, arguments: ["network": .bool(true)])
+
+        #expect(await runtime.spec(for: offline)?.isNetworkEnabled == false)
+        #expect(await runtime.spec(for: online)?.isNetworkEnabled == true)
+    }
+
+    @Test("0以外の終了コードはツールのエラーではなく実行結果として返す")
+    func nonZeroExitIsAResultNotAnError() async throws {
+        let runtime = InMemoryContainerRuntime()
+        await runtime.setExecHandler { _, _ in ExecResult(exitCode: 2, stderr: "No such file\n") }
+        let toolbox = PierToolbox(runtime: runtime)
+        let id = try await createSandbox(toolbox)
+
+        let result = await toolbox.call(name: "sandbox_exec", arguments: ["id": .string(id), "command": .array([.string("ls"), .string("/nope")])])
+
+        #expect(result.isError != true)
+        #expect(result.structuredContent?.objectValue?["exit_code"]?.intValue == 2)
+        #expect(text(of: result).contains("exit code 2"))
+    }
+
+    @Test("commandが文字列の配列でなければ、配列で渡すよう促すエラーを返す")
+    func rejectsNonArrayCommand() async throws {
+        let toolbox = PierToolbox(runtime: InMemoryContainerRuntime())
+        let id = try await createSandbox(toolbox)
+
+        let result = await toolbox.call(name: "sandbox_exec", arguments: ["id": .string(id), "command": .string("ls -la")])
+
+        #expect(result.isError == true)
+        #expect(text(of: result).contains("array"))
+    }
+
+    @Test("サンドボックス以外のコンテナへのexecは拒否し、sandbox_createを案内する")
+    func refusesExecIntoNonSandbox() async throws {
+        let runtime = InMemoryContainerRuntime()
+        try await runtime.create(ContainerSpec(id: "shop-db", image: "postgres"))
+        try await runtime.start(id: "shop-db")
+
+        let result = await PierToolbox(runtime: runtime).call(name: "sandbox_exec", arguments: [
+            "id": .string("shop-db"), "command": .array([.string("psql")]),
+        ])
+
+        #expect(result.isError == true)
+        #expect(text(of: result).contains("sandbox_create"))
+    }
+
+    @Test("sandbox_listはサンドボックスとネットワーク設定を返す")
+    func listsSandboxes() async throws {
+        let toolbox = PierToolbox(runtime: InMemoryContainerRuntime())
+        let id = try await createSandbox(toolbox, arguments: ["network": .bool(true)])
+
+        let result = await toolbox.call(name: "sandbox_list", arguments: nil)
+
+        let sandboxes = result.structuredContent?.objectValue?["sandboxes"]?.arrayValue ?? []
+        #expect(sandboxes.first?.objectValue?["id"]?.stringValue == id)
+        #expect(sandboxes.first?.objectValue?["network"]?.boolValue == true)
+    }
+}

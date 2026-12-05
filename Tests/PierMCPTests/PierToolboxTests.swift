@@ -26,7 +26,12 @@ struct PierToolboxTests {
     func toolsDeclareSafetyAnnotations() {
         let tools = Dictionary(uniqueKeysWithValues: PierToolbox(runtime: InMemoryContainerRuntime()).tools.map { ($0.name, $0) })
 
-        #expect(Set(tools.keys) == ["list_containers", "compose_up", "compose_ps", "compose_down", "container_logs"])
+        #expect(Set(tools.keys) == [
+            "list_containers", "compose_up", "compose_ps", "compose_down", "container_logs",
+            "sandbox_create", "sandbox_list", "sandbox_exec", "sandbox_write_file", "sandbox_read_file", "sandbox_destroy",
+        ])
+        #expect(tools["sandbox_destroy"]?.annotations.destructiveHint == true)
+        #expect(tools["sandbox_read_file"]?.annotations.readOnlyHint == true)
         #expect(tools["list_containers"]?.annotations.readOnlyHint == true)
         #expect(tools["compose_ps"]?.annotations.readOnlyHint == true)
         #expect(tools["container_logs"]?.annotations.readOnlyHint == true)

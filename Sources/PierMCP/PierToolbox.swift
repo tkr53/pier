@@ -12,13 +12,15 @@ public struct PierToolbox: Sendable {
 
     private let runtime: any ContainerRuntime
     private let orchestrator: ComposeOrchestrator
+    let sandboxes: SandboxManager
 
     public init(runtime: any ContainerRuntime) {
         self.runtime = runtime
         self.orchestrator = ComposeOrchestrator(runtime: runtime)
+        self.sandboxes = SandboxManager(runtime: runtime)
     }
 
-    public var tools: [Tool] { ToolCatalog.all }
+    public var tools: [Tool] { ToolCatalog.all + SandboxToolCatalog.all }
 
     public func call(name: String, arguments: [String: Value]?) async -> CallTool.Result {
         let arguments = ToolArguments(arguments ?? [:])
@@ -29,6 +31,7 @@ public struct PierToolbox: Sendable {
             case ToolCatalog.composePs: return try await composePs(arguments)
             case ToolCatalog.composeDown: return try await composeDown(arguments)
             case ToolCatalog.containerLogs: return try await containerLogs(arguments)
+            case _ where SandboxToolCatalog.names.contains(name): return try await callSandboxTool(name: name, arguments: arguments)
             default:
                 throw ToolFailure("Unknown tool \"\(name)\". Available tools: \(tools.map(\.name).joined(separator: ", ")).")
             }
@@ -73,7 +76,7 @@ public struct PierToolbox: Sendable {
             id: try arguments.requiredString("id"),
             tailLines: min(requestedTail, Self.maxLogTailLines)
         )
-        return CallTool.Result(content: [.text(text: lines.joined(separator: "\n"), annotations: nil, _meta: nil)])
+        return textResult(lines.joined(separator: "\n"))
     }
 
     private func parseCompose(_ source: ComposeSource) throws -> ComposeProject {
@@ -87,7 +90,11 @@ public struct PierToolbox: Sendable {
         }
     }
 
-    private func structuredResult<Output: Codable>(_ output: Output, summary: String) throws -> CallTool.Result {
+    func textResult(_ text: String) -> CallTool.Result {
+        CallTool.Result(content: [.text(text: text, annotations: nil, _meta: nil)])
+    }
+
+    func structuredResult<Output: Codable>(_ output: Output, summary: String) throws -> CallTool.Result {
         try CallTool.Result(content: [.text(text: summary, annotations: nil, _meta: nil)], structuredContent: output)
     }
 }
@@ -113,6 +120,18 @@ struct ToolFailure: Error {
             return "depends_on forms a cycle among: \(services.joined(separator: ", ")). Remove one of the dependencies."
         case ContainerRuntimeError.notFound(let id):
             return "Container \"\(id)\" was not found. Call list_containers to see existing IDs."
+        case SandboxError.notASandbox(let id):
+            return "\"\(id)\" is not a sandbox. Sandbox tools only operate on containers created by sandbox_create."
+        case SandboxError.emptyCommand:
+            return "command must contain at least the executable, e.g. [\"ls\", \"-la\"]."
+        case SandboxError.relativePath(let path):
+            return "Path \"\(path)\" must be absolute, e.g. /work/\(path)."
+        case SandboxError.fileTooLarge(let limit):
+            return "File exceeds the \(limit)-byte limit."
+        case ContainerRuntimeError.notRunning(let id):
+            return "Container \"\(id)\" is not running."
+        case ContainerRuntimeError.fileNotFound(_, let path):
+            return "File \(path) does not exist in the sandbox."
         case ContainerRuntimeError.alreadyExists(let id):
             return "Container \"\(id)\" already exists."
         case let decodingError as DecodingError:
