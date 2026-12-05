@@ -9,6 +9,7 @@ let package = Package(
         .library(name: "RuntimeKit", targets: ["RuntimeKit"]),
         .library(name: "PierCore", targets: ["PierCore"]),
         .library(name: "PierMCP", targets: ["PierMCP"]),
+        .library(name: "PierDashboard", targets: ["PierDashboard"]),
         .executable(name: "pier", targets: ["pier"]),
     ],
     dependencies: [
@@ -45,6 +46,7 @@ let package = Package(
                 .product(name: "MCP", package: "swift-sdk"),
             ]
         ),
+        .target(name: "PierDashboard", dependencies: ["PierCore", "RuntimeKit"]),
         .executableTarget(
             name: "pier",
             dependencies: [
@@ -67,6 +69,10 @@ let package = Package(
         .testTarget(
             name: "PierCoreTests",
             dependencies: ["PierCore"]
+        ),
+        .testTarget(
+            name: "PierDashboardTests",
+            dependencies: ["PierDashboard"]
         ),
         .testTarget(
             name: "PierMCPTests",

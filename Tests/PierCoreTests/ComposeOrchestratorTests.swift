@@ -47,6 +47,10 @@ actor RecordingRuntime: ContainerRuntime {
         try await inner.readFile(id: id, path: path, maxBytes: maxBytes)
     }
 
+    func stats(id: String) async throws -> ContainerMetrics {
+        try await inner.stats(id: id)
+    }
+
     func index(of operation: String) -> Int? { operations.firstIndex(of: operation) }
 }
 

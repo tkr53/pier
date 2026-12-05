@@ -6,6 +6,7 @@ public actor InMemoryContainerRuntime: ContainerRuntime {
     private var logLines: [String: [String]] = [:]
     private var specs: [String: ContainerSpec] = [:]
     private var files: [String: [String: Data]] = [:]
+    private var metrics: [String: ContainerMetrics] = [:]
     private var execHandler: @Sendable (String, [String]) -> ExecResult = { _, _ in ExecResult(exitCode: 0) }
     public private(set) var lastExecTimeout: Duration?
 
@@ -58,6 +59,15 @@ public actor InMemoryContainerRuntime: ContainerRuntime {
         try requireRunning(id)
         guard let data = files[id]?[path] else { throw ContainerRuntimeError.fileNotFound(id: id, path: path) }
         return data.prefix(maxBytes)
+    }
+
+    public func stats(id: String) throws -> ContainerMetrics {
+        try requireRunning(id)
+        return metrics[id] ?? ContainerMetrics()
+    }
+
+    public func setMetrics(_ value: ContainerMetrics, for id: String) {
+        metrics[id] = value
     }
 
     private func requireRunning(_ id: String) throws {

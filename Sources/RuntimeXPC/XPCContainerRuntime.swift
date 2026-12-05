@@ -139,6 +139,18 @@ public struct XPCContainerRuntime: ContainerRuntime {
         return output.stdout
     }
 
+    public func stats(id: String) async throws -> ContainerMetrics {
+        let stats = try await client.stats(id: id)
+        return ContainerMetrics(
+            cpuUsageMicroseconds: stats.cpuUsageUsec,
+            memoryUsageBytes: stats.memoryUsageBytes,
+            memoryLimitBytes: stats.memoryLimitBytes,
+            networkReceivedBytes: stats.networkRxBytes,
+            networkSentBytes: stats.networkTxBytes,
+            processCount: stats.numProcesses
+        )
+    }
+
     private static let maxExecOutputBytes = 64 * 1024
     /// プロセス終了後、パイプに残った出力を読み切るまで待つ上限
     private static let outputDrainGracePeriod: Duration = .seconds(2)

@@ -172,6 +172,10 @@ public struct ActivityRecordingRuntime: ContainerRuntime {
         try await base.readFile(id: id, path: path, maxBytes: maxBytes)
     }
 
+    public func stats(id: String) async throws -> ContainerMetrics {
+        try await base.stats(id: id)
+    }
+
     private func record(
         _ action: ActivityAction,
         target: String,

@@ -14,6 +14,33 @@ public protocol ContainerRuntime: Sendable {
     func writeFile(id: String, path: String, contents: Data) async throws
     /// maxBytesを超える部分は読まない。
     func readFile(id: String, path: String, maxBytes: Int) async throws -> Data
+    /// 実行中のコンテナの累積メトリクス。CPU使用率は2回の計測の差分から求める。
+    func stats(id: String) async throws -> ContainerMetrics
+}
+
+public struct ContainerMetrics: Sendable, Equatable {
+    public var cpuUsageMicroseconds: UInt64?
+    public var memoryUsageBytes: UInt64?
+    public var memoryLimitBytes: UInt64?
+    public var networkReceivedBytes: UInt64?
+    public var networkSentBytes: UInt64?
+    public var processCount: UInt64?
+
+    public init(
+        cpuUsageMicroseconds: UInt64? = nil,
+        memoryUsageBytes: UInt64? = nil,
+        memoryLimitBytes: UInt64? = nil,
+        networkReceivedBytes: UInt64? = nil,
+        networkSentBytes: UInt64? = nil,
+        processCount: UInt64? = nil
+    ) {
+        self.cpuUsageMicroseconds = cpuUsageMicroseconds
+        self.memoryUsageBytes = memoryUsageBytes
+        self.memoryLimitBytes = memoryLimitBytes
+        self.networkReceivedBytes = networkReceivedBytes
+        self.networkSentBytes = networkSentBytes
+        self.processCount = processCount
+    }
 }
 
 public struct ContainerSpec: Sendable, Equatable {
