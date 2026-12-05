@@ -25,13 +25,18 @@ enum SandboxToolCatalog {
             description: """
             Create a disposable Linux sandbox. Each sandbox is its own lightweight VM, isolated from this Mac and \
             from other containers. Networking is OFF unless network is true; enable it only when the task needs to \
-            download packages. Destroy the sandbox with sandbox_destroy when finished.
+            download packages. Destroy the sandbox with sandbox_destroy when finished; otherwise it is destroyed \
+            automatically after ttl_minutes.
             """,
             inputSchema: .object([
                 "type": "object",
                 "properties": .object([
                     "image": .object(["type": "string", "description": "OCI image. Defaults to docker.io/library/alpine:latest."]),
                     "network": .object(["type": "boolean", "description": "Allow network access. Defaults to false."]),
+                    "ttl_minutes": .object([
+                        "type": "integer",
+                        "description": "Minutes until the sandbox is destroyed automatically. Defaults to 60; clamped to 1...1440.",
+                    ]),
                 ]),
             ]),
             annotations: .init(title: "Create sandbox", readOnlyHint: false, destructiveHint: false, idempotentHint: false)

@@ -5,14 +5,18 @@ import RuntimeKit
 
 extension PierToolbox {
     func callSandboxTool(name: String, arguments: ToolArguments) async throws -> CallTool.Result {
+        await reapExpiredSandboxes()
         switch name {
         case SandboxToolCatalog.create:
+            let ttl = arguments.int("ttl_minutes").map { Duration.seconds($0 * 60) } ?? SandboxManager.defaultTTL
             let sandbox = try await sandboxes.create(
                 image: arguments.string("image") ?? SandboxManager.defaultImage,
-                isNetworkEnabled: arguments.bool("network") ?? false
+                isNetworkEnabled: arguments.bool("network") ?? false,
+                ttl: ttl
             )
             let info = SandboxOutput(sandbox)
-            return try structuredResult(info, summary: "Created \(info.id) (\(info.image), network \(info.network ? "on" : "off")).")
+            let expiry = info.expiresAt.map { ", destroyed automatically at \($0)" } ?? ""
+            return try structuredResult(info, summary: "Created \(info.id) (\(info.image), network \(info.network ? "on" : "off")\(expiry)).")
 
         case SandboxToolCatalog.list:
             let list = SandboxListOutput(sandboxes: try await sandboxes.list().map(SandboxOutput.init))
@@ -54,6 +58,15 @@ extension PierToolbox {
             throw ToolFailure("Unknown sandbox tool \"\(name)\".")
         }
     }
+
+    /// エージェントの頼んだ操作とは別の後片付けなので、失敗しても操作は続け、理由は stderr に残す（stdout は JSON-RPC 専用）。
+    private func reapExpiredSandboxes() async {
+        do {
+            try await sandboxes.reapExpired()
+        } catch {
+            FileHandle.standardError.write(Data("pier: failed to destroy expired sandboxes: \(error)\n".utf8))
+        }
+    }
 }
 
 struct SandboxOutput: Codable {
@@ -61,12 +74,19 @@ struct SandboxOutput: Codable {
     let image: String
     let status: String
     let network: Bool
+    let expiresAt: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case id, image, status, network
+        case expiresAt = "expires_at"
+    }
 
     init(_ sandbox: SandboxInfo) {
         id = sandbox.id
         image = sandbox.image
         status = sandbox.status.rawValue
         network = sandbox.isNetworkEnabled
+        expiresAt = sandbox.expiresAt?.formatted(.iso8601)
     }
 }
 

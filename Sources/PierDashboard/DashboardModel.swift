@@ -18,16 +18,23 @@ public final class DashboardModel {
     private let runtime: any ContainerRuntime
     private let activityLog: any ActivityLog
     private let now: @Sendable () -> Date
+    private let sandboxes: SandboxManager
 
     public init(runtime: any ContainerRuntime, activityLog: any ActivityLog, now: @escaping @Sendable () -> Date = Date.init) {
         self.runtime = runtime
         self.activityLog = activityLog
         self.now = now
+        self.sandboxes = SandboxManager(runtime: runtime, now: now)
     }
 
     public func refresh() async {
         do {
-            let containers = try await runtime.list()
+            var containers = try await runtime.list()
+            // GUI は常駐しているので、エージェントが破棄し忘れたサンドボックスの後片付けをここで担う
+            if containers.contains(where: isExpiredSandbox) {
+                try await sandboxes.reapExpired()
+                containers = try await runtime.list()
+            }
             groups = ContainerGroups(containers)
             activity = try await activityLog.recent(limit: Self.activityLimit).reversed()
             await recordMetrics(for: containers.filter { $0.status == .running }.map(\.id))
@@ -39,6 +46,11 @@ public final class DashboardModel {
 
     public func isPending(id: String) -> Bool {
         pendingIDs.contains(id)
+    }
+
+    private func isExpiredSandbox(_ container: ContainerSummary) -> Bool {
+        guard container.labels[SandboxLabel.sandbox] == "true", let expiresAt = SandboxInfo(container).expiresAt else { return false }
+        return expiresAt <= now()
     }
 
     public func start(id: String) async { await perform(on: id) { try await $0.start(id: id) } }

@@ -4,6 +4,8 @@ import RuntimeKit
 public enum SandboxLabel {
     public static let sandbox = "pier.sandbox"
     public static let networkEnabled = "pier.sandbox.network"
+    /// ISO 8601。エージェントが破棄を忘れても、GUI や MCP サーバーがこの時刻を過ぎたものを消す。
+    public static let expiresAt = "pier.sandbox.expires_at"
 }
 
 public enum SandboxError: Error, Equatable {
@@ -18,12 +20,15 @@ public struct SandboxInfo: Sendable, Equatable {
     public var image: String
     public var status: ContainerStatus
     public var isNetworkEnabled: Bool
+    /// 期限のラベルがない（期限導入前に作られた）サンドボックスでは nil。
+    public var expiresAt: Date?
 
-    init(_ summary: ContainerSummary) {
+    public init(_ summary: ContainerSummary) {
         id = summary.id
         image = summary.image
         status = summary.status
         isNetworkEnabled = summary.labels[SandboxLabel.networkEnabled] == "true"
+        expiresAt = summary.labels[SandboxLabel.expiresAt].flatMap { try? Date($0, strategy: .iso8601) }
     }
 }
 
@@ -34,6 +39,9 @@ public struct SandboxManager: Sendable {
     public static let defaultExecTimeout: Duration = .seconds(60)
     public static let maxExecTimeout: Duration = .seconds(600)
     public static let maxFileBytes = 1 << 20
+    public static let defaultTTL: Duration = .seconds(60 * 60)
+    public static let maxTTL: Duration = .seconds(24 * 60 * 60)
+    private static let minTTL: Duration = .seconds(60)
     private static let minExecTimeout: Duration = .seconds(1)
     private static let idSuffixLength = 8
     /// イメージ既定のコマンドはすぐ終了することがあるため、何もしないプロセスで VM を起動したままにする
@@ -43,17 +51,25 @@ public struct SandboxManager: Sendable {
     private static let keepAliveArguments = ["-c", "trap 'exit 0' TERM INT; while :; do sleep 3600 & wait $!; done"]
 
     private let runtime: any ContainerRuntime
+    private let now: @Sendable () -> Date
 
-    public init(runtime: any ContainerRuntime) {
+    public init(runtime: any ContainerRuntime, now: @escaping @Sendable () -> Date = Date.init) {
         self.runtime = runtime
+        self.now = now
     }
 
-    public func create(image: String = defaultImage, isNetworkEnabled: Bool = false) async throws -> SandboxInfo {
+    public func create(image: String = defaultImage, isNetworkEnabled: Bool = false, ttl: Duration = defaultTTL) async throws -> SandboxInfo {
+        let clampedTTL = min(max(ttl, Self.minTTL), Self.maxTTL)
+        let expiresAt = now() + TimeInterval(clampedTTL.components.seconds)
         let id = "sandbox-" + UUID().uuidString.lowercased().replacingOccurrences(of: "-", with: "").prefix(Self.idSuffixLength)
         let spec = ContainerSpec(
             id: id,
             image: image,
-            labels: [SandboxLabel.sandbox: "true", SandboxLabel.networkEnabled: String(isNetworkEnabled)],
+            labels: [
+                SandboxLabel.sandbox: "true",
+                SandboxLabel.networkEnabled: String(isNetworkEnabled),
+                SandboxLabel.expiresAt: expiresAt.formatted(.iso8601),
+            ],
             entrypoint: Self.keepAliveEntrypoint,
             arguments: Self.keepAliveArguments,
             isNetworkEnabled: isNetworkEnabled
@@ -67,6 +83,29 @@ public struct SandboxManager: Sendable {
             throw error
         }
         return SandboxInfo(ContainerSummary(id: id, image: image, status: .running, labels: spec.labels))
+    }
+
+    /// 期限を過ぎたサンドボックスを消し、消した ID を返す。1つ消せなくても残りは続け、最後に最初の失敗を投げる。
+    @discardableResult
+    public func reapExpired() async throws -> [String] {
+        let currentTime = now()
+        let expired = try await list().filter { sandbox in
+            guard let expiresAt = sandbox.expiresAt else { return false }
+            return expiresAt <= currentTime
+        }
+        var reaped: [String] = []
+        var firstError: (any Error)?
+        // 1つの失敗で残りの期限切れまで放置しないよう、全件試してからまとめて知らせる
+        for sandbox in expired {
+            do {
+                try await destroy(id: sandbox.id)
+                reaped.append(sandbox.id)
+            } catch {
+                firstError = firstError ?? error
+            }
+        }
+        if let firstError { throw firstError }
+        return reaped
     }
 
     public func list() async throws -> [SandboxInfo] {

@@ -131,3 +131,20 @@ struct RegistryPolicyToolTests {
         #expect(try await base.list().isEmpty)
     }
 }
+
+@Suite("Sandbox expiry through tools")
+struct SandboxExpiryToolTests {
+    @Test("ttl_minutesを期限に反映し、結果にexpires_atを含める")
+    func passesTTL() async throws {
+        let base = InMemoryContainerRuntime()
+        let toolbox = PierToolbox(runtime: base)
+
+        let result = await toolbox.call(name: "sandbox_create", arguments: ["ttl_minutes": .int(5)])
+
+        #expect(result.isError != true)
+        let expiresAt = try #require(try await base.list().first?.labels[SandboxLabel.expiresAt])
+        let expiry = try Date(expiresAt, strategy: .iso8601)
+        #expect(abs(expiry.timeIntervalSinceNow - 300) < 5)
+        #expect(result.content.description.contains("destroyed automatically"))
+    }
+}

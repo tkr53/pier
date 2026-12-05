@@ -190,4 +190,21 @@ struct DashboardModelTests {
         #expect(model.isPending(id: "web") == false)
         #expect(model.groups.others.first?.status == .stopped)
     }
+
+    @Test("refreshで期限切れのサンドボックスを消す")
+    func reapsExpiredSandboxesOnRefresh() async throws {
+        let runtime = InMemoryContainerRuntime()
+        let clock = StepClock()
+        let sandboxes = SandboxManager(runtime: runtime, now: clock.now)
+        let expiring = try await sandboxes.create(ttl: .seconds(60))
+        let keeping = try await sandboxes.create(ttl: .seconds(3600))
+        let model = DashboardModel(runtime: runtime, activityLog: MemoryLog(), now: clock.now)
+
+        clock.advance(120)
+        await model.refresh()
+
+        #expect(model.groups.sandboxes.map(\.id) == [keeping.id])
+        #expect(!(try await runtime.list().map(\.id)).contains(expiring.id))
+        #expect(model.lastError == nil)
+    }
 }

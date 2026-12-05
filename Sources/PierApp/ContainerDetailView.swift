@@ -47,6 +47,14 @@ struct ContainerDetailView: View {
                     Label(isNetworkEnabled ? "ネットワーク有効" : "ネットワーク遮断",
                           systemImage: isNetworkEnabled ? "network" : "network.slash")
                         .font(.caption).foregroundStyle(isNetworkEnabled ? .orange : .secondary)
+                    if let expiresAt = SandboxInfo(container).expiresAt {
+                        Label {
+                            Text("自動削除まで ") + Text(expiresAt, style: .relative)
+                        } icon: {
+                            Image(systemName: "timer")
+                        }
+                        .font(.caption).foregroundStyle(.secondary)
+                    }
                 }
             }
             Spacer()
