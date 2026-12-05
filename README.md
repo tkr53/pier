@@ -40,7 +40,20 @@ pier compose down    # プロジェクトのコンテナを停止・削除
 | `-f, --file` | Compose ファイル | カレントディレクトリの `compose.yaml` など |
 | `-p, --project-name` | プロジェクト名 | Compose ファイルのあるディレクトリ名 |
 
-対応しているキーは `image`・`ports`・`environment`・`depends_on` です。`build`・`volumes`・`command`・`healthcheck`・`networks` とサービス名での名前解決には未対応です。
+対応しているキーは次のとおりです。
+
+| キー | 補足 |
+|---|---|
+| `image`・`ports`・`environment` | |
+| `command` | リスト形式と文字列形式（シェルと同じ引用規則で分割） |
+| `depends_on` | `condition: service_started` と `service_healthy` |
+| `healthcheck` | `test`（CMD / CMD-SHELL / 文字列）・`interval`・`timeout`・`retries`・`start_period`。`service_healthy` で待たれているものだけ使う。待ちは最長 15 分 |
+| `volumes` | ホストのパス・名前付き・匿名。短い書式と長い書式。名前付きボリュームは `<プロジェクト>_<名前>` になる |
+| `build` | `context` と `dockerfile`。`container build` で作る。イメージ名は `image`、なければ `<プロジェクト>-<サービス>:latest` |
+
+- サービス名で互いに接続できます（各コンテナの `/etc/hosts` に書き込みます）。
+- `down` は依存される側を後に止めます。
+- `networks`・`service_completed_successfully` には未対応です。
 
 ## AI エージェントから使う（MCP）
 
@@ -60,7 +73,18 @@ claude mcp add pier -- /Applications/Pier.app/Contents/Helpers/pier mcp
 | `sandbox_write_file` / `sandbox_read_file` | ファイルの読み書き（最大 1 MiB、絶対パスのみ） |
 | `sandbox_list` / `sandbox_destroy` | 一覧と破棄 |
 
-サンドボックス用の操作（exec・ファイル操作・破棄）は、Pier が作ったサンドボックスにしか効きません。
+サンドボックス用の操作（exec・ファイル操作・破棄）は、Pier が作ったサンドボックスにしか効きません。サンドボックスは `ttl_minutes`（既定 60 分、最長 24 時間）を過ぎると、Pier のアプリか MCP サーバーが自動で削除します。
+
+### 承認
+
+次の操作は、実行の前に人の承認を求めます。
+
+- ネットワーク有効のサンドボックスの作成
+- Pier が作っていないコンテナのログの読み取り
+
+Pier のアプリが起動していれば、ウィンドウとメニューバーに承認待ちが出ます。起動していなければ、MCP クライアント（Claude Code など）の確認ダイアログ（elicitation）で尋ねます。どちらでも確認できないとき、または 2 分以内に応答がないときは拒否します。
+
+この承認が守るのは MCP 経由の操作だけです。Mac 上で自由にシェルを使えるエージェントは、`container` コマンドを直接実行して Pier を迂回できます。
 
 ### 取得できるイメージの制限
 
@@ -70,7 +94,7 @@ claude mcp add pier -- /Applications/Pier.app/Contents/Helpers/pier mcp
 claude mcp add pier --env PIER_ALLOWED_REGISTRIES=docker.io,ghcr.io -- /Applications/Pier.app/Contents/Helpers/pier mcp
 ```
 
-人が使う `pier compose` にはこの制限はありません。
+同じ理由で、MCP 経由では `build` とホストのパスのマウントも拒否します（名前付きボリュームは使えます）。人が使う `pier compose` にはこれらの制限はありません。
 
 ## 操作ログ
 
@@ -101,7 +125,7 @@ swift run pier compose up     # CLI
 
 ## 既知の制限
 
-- サンドボックスの破棄に約 5 秒かかります（待機プロセスが SIGTERM で終了しないため）。
-- 使われなくなったサンドボックスは自動では消えません。
-- `compose down` は依存関係の逆順ではなく、一斉に停止します。
-- `container_logs` は Pier の管理外のコンテナのログも読めます。
+- **起動直後の名前解決**：`/etc/hosts` はコンテナが起動してから書き込むため、起動した瞬間にほかのサービスへ接続するプログラムは失敗することがあります。apple/container では、メインプロセスの開始前にファイルを置けません。接続を再試行するか、`healthcheck` と `service_healthy` で順番を保証してください。
+- **名前付きボリュームの共有**：apple/container の名前付きボリュームは同時に 1 つのコンテナにしか接続できないため、複数のサービスで共有する構成は起動前に拒否します。
+- **設定の変更**：`up` は既にあるコンテナを作り直しません。設定を変えたら `down` してから `up` してください。
+- **操作ログの量**：`/etc/hosts` の書き込みも操作ログに残るため、サービスの多いプロジェクトでは `up` のたびに記録が増えます。
