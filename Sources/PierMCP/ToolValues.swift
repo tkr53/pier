@@ -30,21 +30,63 @@ struct ToolArguments {
         return normalized
     }
 
-    func composeSource() throws -> String {
+    func composeSource() throws -> ComposeSource {
         switch (values["compose_yaml"]?.stringValue, values["compose_file"]?.stringValue) {
         case (let yaml?, nil):
-            return yaml
+            return ComposeSource(text: yaml, filePath: nil)
         case (nil, let path?):
-            do {
-                return try String(contentsOfFile: path, encoding: .utf8)
-            } catch {
-                throw ToolFailure("Could not read compose_file at \(path): \(error.localizedDescription)")
-            }
+            return ComposeSource(text: try ComposeFileReader.read(path), filePath: path)
         case (.some, .some):
             throw ToolFailure("Provide only one of compose_yaml or compose_file, not both.")
         case (nil, nil):
             throw ToolFailure("Missing required argument: provide compose_yaml or compose_file.")
         }
+    }
+}
+
+struct ComposeSource {
+    let text: String
+    let filePath: String?
+}
+
+/// MCP経由ではエージェントが任意のパスを渡せるため、Composeファイルとして妥当なものだけを読む。
+enum ComposeFileReader {
+    static let allowedExtensions: Set<String> = ["yaml", "yml"]
+    static let maxFileBytes = 1 << 20
+
+    static func read(_ path: String) throws -> String {
+        // シンボリックリンク経由で別のファイルを読ませないよう、解決後のパスで判定する
+        let url = URL(fileURLWithPath: path).resolvingSymlinksInPath()
+        guard allowedExtensions.contains(url.pathExtension.lowercased()) else {
+            throw ToolFailure("compose_file must be a .yaml or .yml file (got \(path)).")
+        }
+        let attributes: [FileAttributeKey: Any]
+        do {
+            attributes = try FileManager.default.attributesOfItem(atPath: url.path)
+        } catch {
+            throw ToolFailure("Could not read compose_file at \(path): \(error.localizedDescription)")
+        }
+        let size = (attributes[.size] as? NSNumber)?.intValue ?? 0
+        guard size <= maxFileBytes else {
+            throw ToolFailure("compose_file at \(path) is \(size) bytes; the limit is \(maxFileBytes) bytes.")
+        }
+        do {
+            return try String(contentsOf: url, encoding: .utf8)
+        } catch {
+            throw ToolFailure("Could not read compose_file at \(path) as UTF-8 text.")
+        }
+    }
+}
+
+extension DecodingError {
+    var keyPath: String {
+        let context: Context
+        switch self {
+        case .typeMismatch(_, let c), .valueNotFound(_, let c), .keyNotFound(_, let c), .dataCorrupted(let c): context = c
+        @unknown default: return "unknown location"
+        }
+        let path = context.codingPath.map(\.stringValue).joined(separator: ".")
+        return path.isEmpty ? "the top level" : path
     }
 }
 

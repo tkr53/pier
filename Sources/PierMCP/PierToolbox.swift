@@ -8,6 +8,7 @@ import RuntimeKit
 /// 失敗は例外にせず isError 付きの結果で返す。エージェントがメッセージを読んで自力で修正・再試行できるようにするため。
 public struct PierToolbox: Sendable {
     private static let defaultLogTailLines = 100
+    static let maxLogTailLines = 1000
 
     private let runtime: any ContainerRuntime
     private let orchestrator: ComposeOrchestrator
@@ -43,7 +44,7 @@ public struct PierToolbox: Sendable {
 
     private func composeUp(_ arguments: ToolArguments) async throws -> CallTool.Result {
         let projectName = try arguments.projectName()
-        let project = try ComposeParser.parse(try arguments.composeSource())
+        let project = try parseCompose(try arguments.composeSource())
         let recorder = EventRecorder()
         try await orchestrator.up(project, projectName: projectName) { await recorder.record($0) }
         let events = await recorder.events
@@ -64,11 +65,25 @@ public struct PierToolbox: Sendable {
     }
 
     private func containerLogs(_ arguments: ToolArguments) async throws -> CallTool.Result {
+        let requestedTail = arguments.int("tail") ?? Self.defaultLogTailLines
+        guard requestedTail >= 1 else {
+            throw ToolFailure("tail must be 1 or greater (got \(requestedTail)).")
+        }
         let lines = try await runtime.logs(
             id: try arguments.requiredString("id"),
-            tailLines: arguments.int("tail") ?? Self.defaultLogTailLines
+            tailLines: min(requestedTail, Self.maxLogTailLines)
         )
         return CallTool.Result(content: [.text(text: lines.joined(separator: "\n"), annotations: nil, _meta: nil)])
+    }
+
+    private func parseCompose(_ source: ComposeSource) throws -> ComposeProject {
+        do {
+            return try ComposeParser.parse(source.text)
+        } catch let decodingError as DecodingError {
+            guard let path = source.filePath else { throw decodingError }
+            // ファイル由来のときはYAMLパーサーのエラー文に含まれうる本文を返さず、位置だけを伝える
+            throw ToolFailure("compose_file at \(path) is not a valid compose file (problem at \(decodingError.keyPath)). Fix the YAML and retry.")
+        }
     }
 
     private func structuredResult<Output: Codable>(_ output: Output, summary: String) throws -> CallTool.Result {

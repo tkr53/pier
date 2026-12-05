@@ -61,6 +61,10 @@ let package = Package(
             dependencies: ["ComposeKit"]
         ),
         .testTarget(
+            name: "RuntimeKitTests",
+            dependencies: ["RuntimeKit"]
+        ),
+        .testTarget(
             name: "PierCoreTests",
             dependencies: ["PierCore"]
         ),

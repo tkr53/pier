@@ -96,6 +96,46 @@ struct PierToolboxTests {
         #expect(text(of: result).contains("project"))
     }
 
+    @Test("container_logsのtailが1未満ならクラッシュせずエラーで返す", arguments: [0, -1])
+    func rejectsNonPositiveTail(tail: Int) async throws {
+        let runtime = InMemoryContainerRuntime()
+        try await runtime.create(ContainerSpec(id: "app", image: "alpine"))
+
+        let result = await PierToolbox(runtime: runtime).call(name: "container_logs", arguments: [
+            "id": .string("app"),
+            "tail": .int(tail),
+        ])
+
+        #expect(result.isError == true)
+        #expect(text(of: result).contains("tail"))
+    }
+
+    @Test("container_logsのtailは上限に丸める")
+    func clampsLargeTail() async throws {
+        let runtime = InMemoryContainerRuntime()
+        try await runtime.create(ContainerSpec(id: "app", image: "alpine"))
+        for number in 1...(PierToolbox.maxLogTailLines + 5) { await runtime.appendLog(id: "app", line: "\(number)") }
+
+        let result = await PierToolbox(runtime: runtime).call(name: "container_logs", arguments: [
+            "id": .string("app"),
+            "tail": .int(Int.max),
+        ])
+
+        #expect(text(of: result).split(separator: "\n").count == PierToolbox.maxLogTailLines)
+    }
+
+    @Test("compose_fileはYAML拡張子以外を読まない")
+    func rejectsComposeFileWithoutYAMLExtension() async {
+        let result = await PierToolbox(runtime: InMemoryContainerRuntime()).call(name: "compose_up", arguments: [
+            "project": .string("shop"),
+            "compose_file": .string("/etc/hosts"),
+        ])
+
+        #expect(result.isError == true)
+        #expect(text(of: result).contains(".yaml"))
+        #expect(!text(of: result).contains("localhost"))
+    }
+
     @Test("Composeの不備はサービス名つきのエラーで返し、エージェントが修正できるようにする")
     func reportsComposeProblemWithServiceName() async {
         let result = await PierToolbox(runtime: InMemoryContainerRuntime()).call(name: "compose_up", arguments: [
