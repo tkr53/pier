@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 import ComposeKit
 import RuntimeKit
@@ -32,6 +33,18 @@ actor RecordingRuntime: ContainerRuntime {
 
     func logs(id: String, tailLines: Int) async throws -> [String] {
         try await inner.logs(id: id, tailLines: tailLines)
+    }
+
+    func exec(id: String, command: [String], timeout: Duration) async throws -> ExecResult {
+        try await inner.exec(id: id, command: command, timeout: timeout)
+    }
+
+    func writeFile(id: String, path: String, contents: Data) async throws {
+        try await inner.writeFile(id: id, path: path, contents: contents)
+    }
+
+    func readFile(id: String, path: String, maxBytes: Int) async throws -> Data {
+        try await inner.readFile(id: id, path: path, maxBytes: maxBytes)
     }
 
     func index(of operation: String) -> Int? { operations.firstIndex(of: operation) }

@@ -1,9 +1,23 @@
+import Foundation
+
 /// 実VMを起動せずにCore層・MCP層をテストするための実装。
 public actor InMemoryContainerRuntime: ContainerRuntime {
     private var containers: [String: ContainerSummary] = [:]
     private var logLines: [String: [String]] = [:]
+    private var specs: [String: ContainerSpec] = [:]
+    private var files: [String: [String: Data]] = [:]
+    private var execHandler: @Sendable (String, [String]) -> ExecResult = { _, _ in ExecResult(exitCode: 0) }
+    public private(set) var lastExecTimeout: Duration?
 
     public init() {}
+
+    public func spec(for id: String) -> ContainerSpec? {
+        specs[id]
+    }
+
+    public func setExecHandler(_ handler: @escaping @Sendable (_ id: String, _ command: [String]) -> ExecResult) {
+        execHandler = handler
+    }
 
     public func list() -> [ContainerSummary] {
         containers.values.sorted { $0.id < $1.id }
@@ -12,6 +26,7 @@ public actor InMemoryContainerRuntime: ContainerRuntime {
     public func create(_ spec: ContainerSpec) throws {
         guard containers[spec.id] == nil else { throw ContainerRuntimeError.alreadyExists(id: spec.id) }
         containers[spec.id] = ContainerSummary(id: spec.id, image: spec.image, status: .stopped, labels: spec.labels)
+        specs[spec.id] = spec
     }
 
     public func start(id: String) throws {
@@ -24,6 +39,30 @@ public actor InMemoryContainerRuntime: ContainerRuntime {
 
     public func delete(id: String) throws {
         guard containers.removeValue(forKey: id) != nil else { throw ContainerRuntimeError.notFound(id: id) }
+        specs[id] = nil
+        files[id] = nil
+    }
+
+    public func exec(id: String, command: [String], timeout: Duration) throws -> ExecResult {
+        try requireRunning(id)
+        lastExecTimeout = timeout
+        return execHandler(id, command)
+    }
+
+    public func writeFile(id: String, path: String, contents: Data) throws {
+        try requireRunning(id)
+        files[id, default: [:]][path] = contents
+    }
+
+    public func readFile(id: String, path: String, maxBytes: Int) throws -> Data {
+        try requireRunning(id)
+        guard let data = files[id]?[path] else { throw ContainerRuntimeError.fileNotFound(id: id, path: path) }
+        return data.prefix(maxBytes)
+    }
+
+    private func requireRunning(_ id: String) throws {
+        guard let container = containers[id] else { throw ContainerRuntimeError.notFound(id: id) }
+        guard container.status == .running else { throw ContainerRuntimeError.notRunning(id: id) }
     }
 
     public func logs(id: String, tailLines: Int) throws -> [String] {
