@@ -3,6 +3,7 @@ import Foundation
 /// 実VMを起動せずにCore層・MCP層をテストするための実装。
 public actor InMemoryContainerRuntime: ContainerRuntime {
     private var containers: [String: ContainerSummary] = [:]
+    private var nextAddressSuffix = 1
     private var logLines: [String: [String]] = [:]
     private var specs: [String: ContainerSpec] = [:]
     private var files: [String: [String: Data]] = [:]
@@ -87,5 +88,12 @@ public actor InMemoryContainerRuntime: ContainerRuntime {
     private func updateStatus(id: String, to status: ContainerStatus) throws {
         guard containers[id] != nil else { throw ContainerRuntimeError.notFound(id: id) }
         containers[id]?.status = status
+        // 本物と同じく、起動のたびに別のアドレスになりうることを再現する
+        if status == .running {
+            nextAddressSuffix += 1
+            containers[id]?.ipv4Address = "10.88.0.\(nextAddressSuffix)"
+        } else {
+            containers[id]?.ipv4Address = nil
+        }
     }
 }

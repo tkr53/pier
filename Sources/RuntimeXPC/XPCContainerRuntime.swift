@@ -19,7 +19,8 @@ public struct XPCContainerRuntime: ContainerRuntime {
                 id: snapshot.id,
                 image: snapshot.configuration.image.reference,
                 status: RuntimeKit.ContainerStatus(snapshot.status),
-                labels: snapshot.configuration.labels
+                labels: snapshot.configuration.labels,
+                ipv4Address: snapshot.networks.first.map { $0.ipv4Address.address.description }
             )
         }
     }

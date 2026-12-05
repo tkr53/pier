@@ -1,3 +1,4 @@
+import Foundation
 import ComposeKit
 import RuntimeKit
 
@@ -75,6 +76,8 @@ public struct ComposeOrchestrator: Sendable {
                 }
                 try await group.waitForAll()
             }
+            // 次の段のサービスが起動直後に依存先を名前で引けるよう、段ごとに書き直す
+            try await updateHosts(projectName: projectName)
         }
     }
 
@@ -103,6 +106,36 @@ public struct ComposeOrchestrator: Sendable {
             }
             let stoppedIDs = Set(stage.map(\.id))
             remaining.removeAll { stoppedIDs.contains($0.id) }
+        }
+    }
+
+    private static let hostsPath = "/etc/hosts"
+    private static let maxHostsFileBytes = 1 << 20
+
+    /// apple/container には --add-host もサービス名の DNS もないため、各コンテナの /etc/hosts に直接書く。
+    private func updateHosts(projectName: String) async throws {
+        let running = try await ps(projectName: projectName).filter { $0.status == .running }
+        let entries = running.compactMap { container -> (service: String, address: String)? in
+            guard let service = container.labels[ComposeLabel.service], let address = container.ipv4Address else { return nil }
+            return (service, address)
+        }
+        .sorted { $0.service < $1.service }
+
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            for container in running {
+                group.addTask {
+                    let existing: String
+                    do {
+                        existing = String(decoding: try await runtime.readFile(id: container.id, path: Self.hostsPath, maxBytes: Self.maxHostsFileBytes), as: UTF8.self)
+                    } catch ContainerRuntimeError.fileNotFound {
+                        existing = ""
+                    }
+                    let merged = HostsFile.merging(existing, entries: entries)
+                    guard merged != existing else { return }
+                    try await runtime.writeFile(id: container.id, path: Self.hostsPath, contents: Data(merged.utf8))
+                }
+            }
+            try await group.waitForAll()
         }
     }
 

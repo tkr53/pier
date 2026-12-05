@@ -119,12 +119,15 @@ public struct ContainerSummary: Sendable, Equatable {
     public var image: String
     public var status: ContainerStatus
     public var labels: [String: String]
+    /// 実行中のときだけ割り当てられる。
+    public var ipv4Address: String?
 
-    public init(id: String, image: String, status: ContainerStatus, labels: [String: String] = [:]) {
+    public init(id: String, image: String, status: ContainerStatus, labels: [String: String] = [:], ipv4Address: String? = nil) {
         self.id = id
         self.image = image
         self.status = status
         self.labels = labels
+        self.ipv4Address = ipv4Address
     }
 }
 
