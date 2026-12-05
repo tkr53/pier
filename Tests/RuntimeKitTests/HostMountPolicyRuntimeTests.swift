@@ -27,4 +27,19 @@ struct HostMountPolicyRuntimeTests {
 
         #expect(try await base.list().map(\.id) == ["x"])
     }
+
+    @Test("区切り文字を含むマウント先やボリューム名はホストのマウントに化けうるので拒否する", arguments: [
+        VolumeMount(source: .anonymous, target: "/Users/me/.ssh:/keys"),
+        VolumeMount(source: .named("p_x:/etc"), target: "/data"),
+        VolumeMount(source: .named("p_x"), target: "/data,ro"),
+        VolumeMount(source: .named("../x"), target: "/data"),
+    ])
+    func rejectsSeparatorsInVolumeFields(_ mount: VolumeMount) async throws {
+        let base = InMemoryContainerRuntime()
+
+        await #expect(throws: ContainerRuntimeError.self) {
+            try await HostMountPolicyRuntime(base: base).create(ContainerSpec(id: "x", image: "alpine", volumes: [mount]))
+        }
+        #expect(try await base.list().isEmpty)
+    }
 }

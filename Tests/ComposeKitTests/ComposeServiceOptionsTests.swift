@@ -65,6 +65,16 @@ struct ComposeServiceOptionsTests {
         #expect(throws: (any Error).self) { try service("    volumes: [\"\(entry)\"]\n") }
     }
 
+    @Test("長い書式でもマウント先やボリューム名の区切り文字は拒否する", arguments: [
+        "- type: volume\n          target: \"/a:/b\"",
+        "- type: volume\n          source: \"x:/etc\"\n          target: /data",
+        "- type: volume\n          source: \"../x\"\n          target: /data",
+        "- \"/scratch dir\"",
+    ])
+    func rejectsSeparatorsInLongSyntax(_ entry: String) {
+        #expect(throws: (any Error).self) { try service("    volumes:\n        \(entry)\n") }
+    }
+
     @Test("ホストの相対パスはComposeファイルのディレクトリを基準に絶対パスにする")
     func resolvesRelativeHostPaths() throws {
         let project = try ComposeParser.parse("""

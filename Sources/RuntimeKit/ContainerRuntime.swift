@@ -62,6 +62,32 @@ public struct VolumeMount: Sendable, Equatable {
     }
 }
 
+extension VolumeMount {
+    /// `--volume SOURCE:TARGET[:MODE]` に組み立てるため、区切り文字が混ざると別の種類のマウント（ホストのパス）に化ける。
+    public func validate() throws {
+        let isTargetSafe = target.hasPrefix("/") && !target.contains(where: { $0 == ":" || $0 == "," || $0.isWhitespace || $0.isControlCharacter })
+        guard isTargetSafe else { throw ContainerRuntimeError.invalidVolume(target) }
+        switch source {
+        case .hostPath(let path):
+            guard path.hasPrefix("/"), !path.contains(where: { $0 == ":" || $0.isControlCharacter }) else {
+                throw ContainerRuntimeError.invalidVolume(path)
+            }
+        case .named(let name):
+            guard Self.isValidVolumeName(name) else { throw ContainerRuntimeError.invalidVolume(name) }
+        case .anonymous:
+            break
+        }
+    }
+
+    public static func isValidVolumeName(_ name: String) -> Bool {
+        name.wholeMatch(of: #/[A-Za-z0-9][A-Za-z0-9_.-]*/#) != nil
+    }
+}
+
+private extension Character {
+    var isControlCharacter: Bool { unicodeScalars.contains { $0.properties.generalCategory == .control } }
+}
+
 public struct ContainerSpec: Sendable, Equatable {
     public var id: String
     public var image: String
@@ -142,4 +168,5 @@ public enum ContainerRuntimeError: Error, Equatable {
     case fileNotFound(id: String, path: String)
     case registryNotAllowed(String)
     case hostMountNotAllowed(String)
+    case invalidVolume(String)
 }

@@ -46,7 +46,7 @@ extension ComposeVolume: Decodable {
         let source: Source
         switch (type, rawSource) {
         case ("bind", let path?): source = .hostPath(path)
-        case ("volume", let name?): source = .named(name)
+        case ("volume", let name?): source = .named(try Self.validatedName(name))
         case ("volume", nil): source = .anonymous
         default:
             throw InvalidVolume(description: "volume type \"\(type)\" is not supported (use bind or volume, with a source for bind)")
@@ -68,7 +68,9 @@ extension ComposeVolume: Decodable {
             guard mode == "ro" || mode == "rw" else {
                 throw InvalidVolume(description: "volume \"\(entry)\" has unsupported mode \"\(mode)\" (use ro or rw)")
             }
-            return ComposeVolume(source: source(from: parts[0]), target: try validatedTarget(parts[1]), isReadOnly: mode == "ro")
+            var source = source(from: parts[0])
+            if case .named(let name) = source { source = .named(try validatedName(name)) }
+            return ComposeVolume(source: source, target: try validatedTarget(parts[1]), isReadOnly: mode == "ro")
         default:
             throw InvalidVolume(description: "volume \"\(entry)\" is not SOURCE:TARGET[:MODE]")
         }
@@ -78,7 +80,17 @@ extension ComposeVolume: Decodable {
         guard target.hasPrefix("/") else {
             throw InvalidVolume(description: "volume target \"\(target)\" must be an absolute path inside the container")
         }
+        guard !target.contains(where: { $0 == ":" || $0 == "," || $0.isWhitespace || $0.unicodeScalars.contains { $0.properties.generalCategory == .control } }) else {
+            throw InvalidVolume(description: "volume target \"\(target)\" must not contain ':', ',' or whitespace")
+        }
         return target
+    }
+
+    private static func validatedName(_ name: String) throws -> String {
+        guard name.wholeMatch(of: #/[A-Za-z0-9][A-Za-z0-9_.-]*/#) != nil else {
+            throw InvalidVolume(description: "volume name \"\(name)\" must start with a letter or digit and contain only letters, digits, '_', '.' or '-'")
+        }
+        return name
     }
 }
 

@@ -26,6 +26,7 @@ public struct XPCContainerRuntime: ContainerRuntime {
     }
 
     public func create(_ spec: ContainerSpec) async throws {
+        for volume in spec.volumes { try volume.validate() }
         let systemConfig = try await ClientHealthCheck.loadContainerSystemConfig()
         let (configuration, kernel, initImage) = try await Utility.containerConfigFromFlags(
             id: spec.id,

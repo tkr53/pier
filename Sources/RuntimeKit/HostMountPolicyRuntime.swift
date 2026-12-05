@@ -12,6 +12,7 @@ public struct HostMountPolicyRuntime: ContainerRuntime {
     public func create(_ spec: ContainerSpec) async throws {
         for volume in spec.volumes {
             if case .hostPath(let path) = volume.source { throw ContainerRuntimeError.hostMountNotAllowed(path) }
+            try volume.validate()
         }
         try await base.create(spec)
     }

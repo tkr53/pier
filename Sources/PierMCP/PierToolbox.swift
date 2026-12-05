@@ -130,6 +130,8 @@ struct ToolFailure: Error {
             return "File exceeds the \(limit)-byte limit."
         case ContainerRuntimeError.registryNotAllowed(let registry):
             return "Images from \(registry) are not allowed. Use an image from an allowed registry such as docker.io (e.g. python:3.13-alpine); the user can extend the list with PIER_ALLOWED_REGISTRIES."
+        case ContainerRuntimeError.invalidVolume(let value):
+            return "Volume field \(value) is invalid. Targets must be absolute paths without ':', ',' or whitespace; volume names may contain only letters, digits, '_', '.' and '-'."
         case ContainerRuntimeError.hostMountNotAllowed:
             return "Mounting host paths is not allowed for agents. Use a named volume (e.g. data:/data) or write files with sandbox_write_file."
         case ComposeError.sharedNamedVolume(let volume, let services):
