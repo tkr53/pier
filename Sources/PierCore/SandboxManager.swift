@@ -11,6 +11,7 @@ public enum SandboxError: Error, Equatable {
     case emptyCommand
     case relativePath(String)
     case fileTooLarge(limit: Int)
+    case registryNotAllowed(String)
 }
 
 public struct SandboxInfo: Sendable, Equatable {
@@ -40,13 +41,30 @@ public struct SandboxManager: Sendable {
     private static let keepAliveEntrypoint = "tail"
     private static let keepAliveArguments = ["-f", "/dev/null"]
 
-    private let runtime: any ContainerRuntime
+    public static let defaultAllowedRegistries: Set<String> = ["docker.io"]
+    private static let implicitRegistry = "docker.io"
 
-    public init(runtime: any ContainerRuntime) {
+    private let runtime: any ContainerRuntime
+    private let allowedRegistries: Set<String>
+
+    /// イメージの取得はホストが行うため、サンドボックスのネットワークを切っていてもイメージ名で外部に情報を送れてしまう。
+    /// 取得先を許可リストのレジストリに限定してその経路を塞ぐ。
+    public init(runtime: any ContainerRuntime, allowedRegistries: Set<String> = defaultAllowedRegistries) {
         self.runtime = runtime
+        self.allowedRegistries = allowedRegistries
+    }
+
+    /// `python:3` のようにレジストリを省略した参照は docker.io とみなす（OCIの慣例）。
+    static func registry(of image: String) -> String {
+        guard let firstComponent = image.split(separator: "/", maxSplits: 1).first,
+              image.contains("/") else { return implicitRegistry }
+        let looksLikeHost = firstComponent.contains(".") || firstComponent.contains(":") || firstComponent == "localhost"
+        return looksLikeHost ? String(firstComponent) : implicitRegistry
     }
 
     public func create(image: String = defaultImage, isNetworkEnabled: Bool = false) async throws -> SandboxInfo {
+        let registry = Self.registry(of: image)
+        guard allowedRegistries.contains(registry) else { throw SandboxError.registryNotAllowed(registry) }
         let id = "sandbox-" + UUID().uuidString.lowercased().replacingOccurrences(of: "-", with: "").prefix(Self.idSuffixLength)
         let spec = ContainerSpec(
             id: id,

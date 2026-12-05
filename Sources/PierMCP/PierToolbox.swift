@@ -14,10 +14,10 @@ public struct PierToolbox: Sendable {
     private let orchestrator: ComposeOrchestrator
     let sandboxes: SandboxManager
 
-    public init(runtime: any ContainerRuntime) {
+    public init(runtime: any ContainerRuntime, allowedSandboxRegistries: Set<String> = SandboxManager.defaultAllowedRegistries) {
         self.runtime = runtime
         self.orchestrator = ComposeOrchestrator(runtime: runtime)
-        self.sandboxes = SandboxManager(runtime: runtime)
+        self.sandboxes = SandboxManager(runtime: runtime, allowedRegistries: allowedSandboxRegistries)
     }
 
     public var tools: [Tool] { ToolCatalog.all + SandboxToolCatalog.all }
@@ -126,6 +126,8 @@ struct ToolFailure: Error {
             return "command must contain at least the executable, e.g. [\"ls\", \"-la\"]."
         case SandboxError.relativePath(let path):
             return "Path \"\(path)\" must be absolute, e.g. /work/\(path)."
+        case SandboxError.registryNotAllowed(let registry):
+            return "Images from \(registry) are not allowed. Use an image from an allowed registry such as docker.io (e.g. python:3.13-alpine); the user can extend the list with PIER_SANDBOX_REGISTRIES."
         case SandboxError.fileTooLarge(let limit):
             return "File exceeds the \(limit)-byte limit."
         case ContainerRuntimeError.notRunning(let id):

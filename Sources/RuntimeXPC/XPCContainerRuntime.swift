@@ -66,6 +66,25 @@ public struct XPCContainerRuntime: ContainerRuntime {
     }
 
     public func exec(id: String, command: [String], timeout: Duration) async throws -> ExecResult {
+        let output = try await run(id: id, command: command, timeout: timeout, outputLimit: Self.maxExecOutputBytes)
+        return ExecResult(
+            exitCode: output.exitCode,
+            stdout: String(decoding: output.stdout, as: UTF8.self),
+            stderr: String(decoding: output.stderr, as: UTF8.self),
+            isTimedOut: output.isTimedOut,
+            isTruncated: output.isTruncated
+        )
+    }
+
+    private struct ProcessOutput {
+        var exitCode: Int32
+        var stdout: Data
+        var stderr: Data
+        var isTimedOut: Bool
+        var isTruncated: Bool
+    }
+
+    private func run(id: String, command: [String], timeout: Duration, outputLimit: Int) async throws -> ProcessOutput {
         let snapshot = try await client.get(id: id)
         guard snapshot.status == .running else { throw ContainerRuntimeError.notRunning(id: id) }
         guard let executable = command.first else { throw XPCRuntimeError.emptyCommand }
@@ -77,7 +96,7 @@ public struct XPCContainerRuntime: ContainerRuntime {
 
         let stdoutPipe = Pipe()
         let stderrPipe = Pipe()
-        let stdout = ProcessOutputCollector(handle: stdoutPipe.fileHandleForReading, limit: Self.maxExecOutputBytes)
+        let stdout = ProcessOutputCollector(handle: stdoutPipe.fileHandleForReading, limit: outputLimit)
         let stderr = ProcessOutputCollector(handle: stderrPipe.fileHandleForReading, limit: Self.maxExecOutputBytes)
         let process = try await client.createProcess(
             containerId: id,
@@ -94,10 +113,10 @@ public struct XPCContainerRuntime: ContainerRuntime {
         await Self.waitForOutputDrain([stdout, stderr])
         let collectedStdout = stdout.finish()
         let collectedStderr = stderr.finish()
-        return ExecResult(
+        return ProcessOutput(
             exitCode: exitCode,
-            stdout: collectedStdout.text,
-            stderr: collectedStderr.text,
+            stdout: collectedStdout.data,
+            stderr: collectedStderr.data,
             isTimedOut: isTimedOut,
             isTruncated: collectedStdout.isTruncated || collectedStderr.isTruncated
         )
@@ -110,44 +129,54 @@ public struct XPCContainerRuntime: ContainerRuntime {
         try await client.copyIn(id: id, source: temporaryURL.path, destination: path, createParents: true)
     }
 
+    /// copyOutはファイル全体をホストへ転送するため、/dev/zero などを指定されるとホストのディスクを使い切る。
+    /// サンドボックス内は信頼できないので事前検査もすり抜けられる。head -c で中で切り詰めてから受け取る。
     public func readFile(id: String, path: String, maxBytes: Int) async throws -> Data {
-        let temporaryDirectory = FileManager.default.temporaryDirectory.appendingPathComponent("pier-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: temporaryDirectory, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: temporaryDirectory) }
-        let destination = temporaryDirectory.appendingPathComponent("file")
-        do {
-            try await client.copyOut(id: id, source: path, destination: destination.path)
-        } catch {
+        let output = try await run(id: id, command: ["head", "-c", String(maxBytes), "--", path], timeout: Self.readFileTimeout, outputLimit: maxBytes)
+        guard output.exitCode == 0, !output.isTimedOut else {
             throw ContainerRuntimeError.fileNotFound(id: id, path: path)
         }
-        let handle = try FileHandle(forReadingFrom: destination)
-        defer { try? handle.close() }
-        return try handle.read(upToCount: maxBytes) ?? Data()
+        return output.stdout
     }
 
     private static let maxExecOutputBytes = 64 * 1024
     /// プロセス終了後、パイプに残った出力を読み切るまで待つ上限
     private static let outputDrainGracePeriod: Duration = .seconds(2)
     private static let outputDrainPollInterval: Duration = .milliseconds(20)
+    private static let postKillGracePeriod: Duration = .seconds(10)
+    private static let readFileTimeout: Duration = .seconds(30)
 
+    /// wait() が返らない場合でも呼び出し元へ戻れるよう、終了待ちのタスクを構造化された並行処理で待たない。
+    /// タイムアウトでSIGKILLを送り、それでも終了しなければ猶予の後にエラーで打ち切る。
     private static func waitForExit(of process: any ClientProcess, timeout: Duration) async throws -> (Int32, Bool) {
-        try await withThrowingTaskGroup(of: Int32?.self) { group in
-            group.addTask { try await process.wait() }
-            group.addTask {
-                try? await Task.sleep(for: timeout)
-                return nil
+        let timeoutState = TimeoutState()
+        let (exits, continuation) = AsyncThrowingStream<Int32, any Error>.makeStream()
+        let waiter = Task {
+            do {
+                continuation.yield(try await process.wait())
+            } catch {
+                continuation.finish(throwing: error)
             }
-            var isTimedOut = false
-            while let next = try await group.next() {
-                if let exitCode = next {
-                    group.cancelAll()
-                    return (exitCode, isTimedOut)
-                }
-                isTimedOut = true
-                try? await process.kill(SIGKILL)
-            }
-            throw XPCRuntimeError.processWaitEnded
         }
+        let watchdog = Task {
+            try await Task.sleep(for: timeout)
+            await timeoutState.markTimedOut()
+            do {
+                try await process.kill(SIGKILL)
+            } catch {
+                FileHandle.standardError.write(Data("pier: failed to kill timed-out process: \(error)\n".utf8))
+            }
+            try await Task.sleep(for: postKillGracePeriod)
+            continuation.finish(throwing: XPCRuntimeError.processDidNotExitAfterKill)
+        }
+        defer {
+            waiter.cancel()
+            watchdog.cancel()
+        }
+        for try await exitCode in exits {
+            return (exitCode, await timeoutState.isTimedOut)
+        }
+        throw XPCRuntimeError.processWaitEnded
     }
 
     private static func waitForOutputDrain(_ collectors: [ProcessOutputCollector]) async {
@@ -184,4 +213,13 @@ extension RuntimeKit.ContainerStatus {
 enum XPCRuntimeError: Error {
     case emptyCommand
     case processWaitEnded
+    case processDidNotExitAfterKill
+}
+
+private actor TimeoutState {
+    private(set) var isTimedOut = false
+
+    func markTimedOut() {
+        isTimedOut = true
+    }
 }

@@ -21,11 +21,11 @@ final class ProcessOutputCollector: @unchecked Sendable {
     var isFinished: Bool { lock.withLock { isFinishedStorage } }
 
     /// 集めた出力を返し、以後の読み取りをやめる。
-    func finish() -> (text: String, isTruncated: Bool) {
+    func finish() -> (data: Data, isTruncated: Bool) {
         handle.readabilityHandler = nil
         return lock.withLock {
             isFinishedStorage = true
-            return (String(decoding: buffer, as: UTF8.self), isTruncatedStorage)
+            return (buffer, isTruncatedStorage)
         }
     }
 
