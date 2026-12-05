@@ -69,6 +69,20 @@ struct ComposeHealthAndBuildOrchestratorTests {
         }
     }
 
+    @Test("intervalとtimeoutが0でも待ちは必ず終わる", .timeLimit(.minutes(1)))
+    func terminatesWithZeroIntervals() async throws {
+        let runtime = InMemoryContainerRuntime()
+        await runtime.setExecHandler { _, _ in ExecResult(exitCode: 1) }
+        var project = healthyProject(retries: 100)
+        project.services["db"]?.healthcheck?.interval = .zero
+        project.services["db"]?.healthcheck?.timeout = .zero
+        project.services["db"]?.healthcheck?.startPeriod = .seconds(3600)
+
+        await #expect(throws: ComposeError.unhealthy(service: "db")) {
+            try await ComposeOrchestrator(runtime: runtime, sleep: { _ in }).up(project, projectName: "shop")
+        }
+    }
+
     @Test("healthcheckのない依存先にservice_healthyを付けるとエラーにする")
     func rejectsHealthyConditionWithoutHealthcheck() async throws {
         var project = healthyProject()

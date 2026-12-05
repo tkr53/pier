@@ -132,23 +132,31 @@ public struct ComposeOrchestrator: Sendable {
     }
 
     /// 設定値どおりだと何時間も up が返らない書き方ができるため、待ち全体と1回の判定に上限を設ける。
+    /// 0 を許すと経過時間が進まずループが終わらなくなるため、下限も設ける。
     static let maxHealthWait: Duration = .seconds(15 * 60)
-    static let maxHealthCheckTimeout: Duration = .seconds(5 * 60)
+    static let healthCheckTimeoutRange: ClosedRange<Duration> = .seconds(1)...(.seconds(5 * 60))
+    static let minHealthCheckInterval: Duration = .milliseconds(100)
 
     private func pollHealth(containerID: String, serviceName: String, check: ComposeHealthcheck) async throws {
         var limitedCheck = check
-        limitedCheck.timeout = min(check.timeout, Self.maxHealthCheckTimeout)
+        limitedCheck.timeout = check.timeout.clamped(to: Self.healthCheckTimeoutRange)
+        limitedCheck.interval = max(check.interval, Self.minHealthCheckInterval)
+        limitedCheck.startPeriod = min(check.startPeriod, Self.maxHealthWait)
+        // 設定値の積み上げは exec が timeout を超えて長引いた場合を数えないので、実際の時計でも締め切りを見る
+        let realDeadline = ContinuousClock.now + Self.maxHealthWait
         var failures = 0
         var elapsed = Duration.zero
         while true {
             if try await isHealthy(containerID: containerID, check: limitedCheck) { return }
-            if elapsed >= check.startPeriod {
+            if elapsed >= limitedCheck.startPeriod {
                 failures += 1
-                if failures >= check.retries { throw ComposeError.unhealthy(service: serviceName) }
+                if failures >= limitedCheck.retries { throw ComposeError.unhealthy(service: serviceName) }
             }
-            elapsed += check.interval + limitedCheck.timeout
-            if elapsed >= Self.maxHealthWait { throw ComposeError.unhealthy(service: serviceName) }
-            try await sleep(check.interval)
+            elapsed += limitedCheck.interval + limitedCheck.timeout
+            if elapsed >= Self.maxHealthWait || ContinuousClock.now >= realDeadline {
+                throw ComposeError.unhealthy(service: serviceName)
+            }
+            try await sleep(limitedCheck.interval)
         }
     }
 
@@ -299,5 +307,11 @@ public struct ComposeOrchestrator: Sendable {
             source = .anonymous
         }
         return VolumeMount(source: source, target: volume.target, isReadOnly: volume.isReadOnly)
+    }
+}
+
+private extension Duration {
+    func clamped(to range: ClosedRange<Duration>) -> Duration {
+        Swift.min(Swift.max(self, range.lowerBound), range.upperBound)
     }
 }
