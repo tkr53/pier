@@ -51,7 +51,9 @@ struct ProjectOptions: ParsableArguments {
     }
 
     func loadProject() throws -> ComposeProject {
-        try ComposeParser.parse(String(contentsOf: resolveFileURL(), encoding: .utf8))
+        let fileURL = try resolveFileURL()
+        return try ComposeParser.parse(String(contentsOf: fileURL, encoding: .utf8))
+            .resolvingHostPaths(relativeTo: fileURL.deletingLastPathComponent())
     }
 }
 
@@ -107,4 +109,19 @@ extension Compose {
 /// 人が操作した記録もエージェントの操作と同じログに流し、GUIで並べて見られるようにする。
 func makeCLIRuntime() -> any ContainerRuntime {
     ActivityRecordingRuntime(base: XPCContainerRuntime(), log: FileActivityLog(), actor: .cli)
+}
+
+extension ComposeError: CustomStringConvertible {
+    public var description: String {
+        switch self {
+        case .missingImage(let service):
+            "サービス \(service) に image がありません"
+        case .invalidServiceName(let name):
+            "サービス名 \"\(name)\" は使えません（英数字で始まり、英数字・_・.・- だけを含む名前にしてください）"
+        case .relativeHostPath(let service, let path):
+            "サービス \(service) のマウント元 \(path) を絶対パスにできませんでした"
+        case .sharedNamedVolume(let volume, let services):
+            "ボリューム \(volume) を \(services.joined(separator: "・")) が共有しています。apple/container の名前付きボリュームは同時に1つのコンテナにしか接続できないため、サービスごとに分けてください"
+        }
+    }
 }

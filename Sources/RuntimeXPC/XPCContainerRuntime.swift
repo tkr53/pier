@@ -203,11 +203,26 @@ public struct XPCContainerRuntime: ContainerRuntime {
     }
 
     static func managementArguments(for spec: ContainerSpec) -> [String] {
-        ["--name", spec.id]
-            + (spec.entrypoint.map { ["--entrypoint", $0] } ?? [])
-            + (spec.isNetworkEnabled ? [] : ["--network", NetworkClient.noNetworkName])
-            + spec.ports.flatMap { ["--publish", $0] }
-            + spec.labels.sorted { $0.key < $1.key }.flatMap { ["--label", "\($0.key)=\($0.value)"] }
+        var arguments = ["--name", spec.id]
+        if let entrypoint = spec.entrypoint {
+            arguments += ["--entrypoint", entrypoint]
+        }
+        if !spec.isNetworkEnabled {
+            arguments += ["--network", NetworkClient.noNetworkName]
+        }
+        arguments += spec.ports.flatMap { ["--publish", $0] }
+        arguments += spec.labels.sorted { $0.key < $1.key }.flatMap { ["--label", "\($0.key)=\($0.value)"] }
+        arguments += spec.volumes.flatMap { ["--volume", volumeArgument(for: $0)] }
+        return arguments
+    }
+
+    static func volumeArgument(for mount: VolumeMount) -> String {
+        let mode = mount.isReadOnly ? ":ro" : ""
+        switch mount.source {
+        case .hostPath(let path): return "\(path):\(mount.target)\(mode)"
+        case .named(let name): return "\(name):\(mount.target)\(mode)"
+        case .anonymous: return mount.target
+        }
     }
 }
 

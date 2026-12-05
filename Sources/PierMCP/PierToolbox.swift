@@ -130,6 +130,12 @@ struct ToolFailure: Error {
             return "File exceeds the \(limit)-byte limit."
         case ContainerRuntimeError.registryNotAllowed(let registry):
             return "Images from \(registry) are not allowed. Use an image from an allowed registry such as docker.io (e.g. python:3.13-alpine); the user can extend the list with PIER_ALLOWED_REGISTRIES."
+        case ContainerRuntimeError.hostMountNotAllowed:
+            return "Mounting host paths is not allowed for agents. Use a named volume (e.g. data:/data) or write files with sandbox_write_file."
+        case ComposeError.sharedNamedVolume(let volume, let services):
+            return "Volume \(volume) is used by \(services.joined(separator: ", ")). Apple's container runtime can attach a named volume to only one running container; give each service its own volume."
+        case ComposeError.relativeHostPath(let service, let path):
+            return "Service \(service) mounts the relative host path \(path), which cannot be resolved here. Use a named volume instead."
         case ContainerRuntimeError.notRunning(let id):
             return "Container \"\(id)\" is not running."
         case ContainerRuntimeError.fileNotFound(_, let path):

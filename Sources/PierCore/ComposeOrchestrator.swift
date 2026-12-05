@@ -5,11 +5,15 @@ import RuntimeKit
 public enum ComposeLabel {
     public static let project = "pier.compose.project"
     public static let service = "pier.compose.service"
+    /// compose_down はファイルを受け取らないため、停止順に必要な依存関係もラベルに残す（カンマ区切り）。
+    public static let dependsOn = "pier.compose.depends_on"
 }
 
 public enum ComposeError: Error, Equatable {
     case missingImage(service: String)
     case invalidServiceName(String)
+    case relativeHostPath(service: String, path: String)
+    case sharedNamedVolume(volume: String, services: [String])
 }
 
 public enum ComposeEvent: Sendable, Equatable {
@@ -53,6 +57,10 @@ public struct ComposeOrchestrator: Sendable {
         if let serviceWithoutImage = project.services.keys.sorted().first(where: { project.services[$0]?.image == nil }) {
             throw ComposeError.missingImage(service: serviceWithoutImage)
         }
+        try Self.validateVolumeSharing(project)
+        let specs = try Dictionary(uniqueKeysWithValues: project.services.map { name, service in
+            (name, try makeSpec(service, serviceName: name, projectName: projectName))
+        })
         let stages = try StartupPlanner.plan(project)
         let existing = Dictionary(uniqueKeysWithValues: try await ps(projectName: projectName).map { ($0.id, $0) })
 
@@ -60,7 +68,7 @@ public struct ComposeOrchestrator: Sendable {
             // 同じ段のサービスは互いに依存しないので並列に起動し、VM起動待ちを重ねない
             try await withThrowingTaskGroup(of: Void.self) { group in
                 for serviceName in stage {
-                    let spec = makeSpec(project.services[serviceName]!, serviceName: serviceName, projectName: projectName)
+                    let spec = specs[serviceName]!
                     group.addTask {
                         try await ensureRunning(spec, serviceName: serviceName, existing: existing[spec.id], onEvent: onEvent)
                     }
@@ -77,20 +85,49 @@ public struct ComposeOrchestrator: Sendable {
     }
 
     public func down(projectName: String, onEvent: @escaping EventHandler = { _ in }) async throws {
-        let containers = try await ps(projectName: projectName)
-        try await withThrowingTaskGroup(of: Void.self) { group in
-            for container in containers {
-                group.addTask {
-                    if container.status == .running {
-                        try await runtime.stop(id: container.id)
-                        await onEvent(.stopped(containerID: container.id))
+        var remaining = try await ps(projectName: projectName)
+        while !remaining.isEmpty {
+            let stage = Self.nextShutdownStage(remaining)
+            try await withThrowingTaskGroup(of: Void.self) { group in
+                for container in stage {
+                    group.addTask {
+                        if container.status == .running {
+                            try await runtime.stop(id: container.id)
+                            await onEvent(.stopped(containerID: container.id))
+                        }
+                        try await runtime.delete(id: container.id)
+                        await onEvent(.deleted(containerID: container.id))
                     }
-                    try await runtime.delete(id: container.id)
-                    await onEvent(.deleted(containerID: container.id))
                 }
+                try await group.waitForAll()
             }
-            try await group.waitForAll()
+            let stoppedIDs = Set(stage.map(\.id))
+            remaining.removeAll { stoppedIDs.contains($0.id) }
         }
+    }
+
+    /// apple/container の名前付きボリュームはブロックデバイスで、同時に1台の VM にしか接続できない。
+    /// 起動途中で VZ の分かりにくいエラーになる前に、設定の段階で知らせる。
+    static func validateVolumeSharing(_ project: ComposeProject) throws {
+        var servicesByVolume: [String: Set<String>] = [:]
+        for (serviceName, service) in project.services {
+            for volume in service.volumes {
+                if case .named(let name) = volume.source { servicesByVolume[name, default: []].insert(serviceName) }
+            }
+        }
+        if let (volume, services) = servicesByVolume.sorted(by: { $0.key < $1.key }).first(where: { $0.value.count > 1 }) {
+            throw ComposeError.sharedNamedVolume(volume: volume, services: services.sorted())
+        }
+    }
+
+    /// 残っているどのコンテナからも依存されていないものを先に止める。起動の逆順になる。
+    static func nextShutdownStage(_ containers: [ContainerSummary]) -> [ContainerSummary] {
+        let neededServices = Set(containers.flatMap { container in
+            (container.labels[ComposeLabel.dependsOn] ?? "").split(separator: ",").map(String.init)
+        })
+        let stage = containers.filter { !neededServices.contains($0.labels[ComposeLabel.service] ?? "") }
+        // ラベルが手で書き換えられて循環した場合でも止まらなくならないよう、全部を一度に止める
+        return stage.isEmpty ? containers : stage
     }
 
     private func ensureRunning(
@@ -111,13 +148,34 @@ public struct ComposeOrchestrator: Sendable {
         await onEvent(.started(service: serviceName, containerID: spec.id))
     }
 
-    private func makeSpec(_ service: ComposeService, serviceName: String, projectName: String) -> ContainerSpec {
-        ContainerSpec(
+    private func makeSpec(_ service: ComposeService, serviceName: String, projectName: String) throws -> ContainerSpec {
+        var labels = [ComposeLabel.project: projectName, ComposeLabel.service: serviceName]
+        if !service.dependsOn.isEmpty {
+            labels[ComposeLabel.dependsOn] = service.dependsOn.sorted().joined(separator: ",")
+        }
+        return ContainerSpec(
             id: Self.containerID(projectName: projectName, service: serviceName),
             image: service.image ?? "",
             ports: service.ports,
             environment: service.environment,
-            labels: [ComposeLabel.project: projectName, ComposeLabel.service: serviceName]
+            labels: labels,
+            arguments: service.command ?? [],
+            volumes: try service.volumes.map { try makeMount($0, serviceName: serviceName, projectName: projectName) }
         )
+    }
+
+    private func makeMount(_ volume: ComposeVolume, serviceName: String, projectName: String) throws -> VolumeMount {
+        let source: VolumeMount.Source
+        switch volume.source {
+        case .hostPath(let path):
+            guard path.hasPrefix("/") else { throw ComposeError.relativeHostPath(service: serviceName, path: path) }
+            source = .hostPath(path)
+        case .named(let name):
+            // Docker Compose と同じく、別プロジェクトの同名ボリュームと混ざらないよう接頭辞を付ける
+            source = .named("\(projectName)_\(name)")
+        case .anonymous:
+            source = .anonymous
+        }
+        return VolumeMount(source: source, target: volume.target, isReadOnly: volume.isReadOnly)
     }
 }

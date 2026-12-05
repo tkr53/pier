@@ -19,6 +19,9 @@ public struct ComposeService: Sendable, Equatable, Decodable {
     public var ports: [String] = []
     public var environment: [String: String] = [:]
     public var dependsOn: Set<String> = []
+    /// nil ならイメージの既定コマンドを使う。
+    public var command: [String]?
+    public var volumes: [ComposeVolume] = []
 
     public init(
         image: String? = nil,
@@ -33,7 +36,7 @@ public struct ComposeService: Sendable, Equatable, Decodable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case image, ports, environment
+        case image, ports, environment, command, volumes
         case dependsOn = "depends_on"
     }
 
@@ -43,6 +46,22 @@ public struct ComposeService: Sendable, Equatable, Decodable {
         ports = try container.decodeIfPresent([String].self, forKey: .ports) ?? []
         environment = try container.decodeIfPresent(KeyValueList.self, forKey: .environment)?.values ?? [:]
         dependsOn = try container.decodeIfPresent(DependencyList.self, forKey: .dependsOn)?.names ?? []
+        command = try container.decodeIfPresent(CommandValue.self, forKey: .command)?.arguments
+        volumes = try container.decodeIfPresent([ComposeVolume].self, forKey: .volumes) ?? []
+    }
+}
+
+/// Compose 仕様では `command` にリストと文字列の両方が許される。
+struct CommandValue: Decodable {
+    let arguments: [String]
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if let list = try? container.decode([String].self) {
+            arguments = list
+            return
+        }
+        arguments = try ShellWords.split(container.decode(String.self))
     }
 }
 

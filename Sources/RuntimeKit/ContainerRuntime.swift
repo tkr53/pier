@@ -43,6 +43,25 @@ public struct ContainerMetrics: Sendable, Equatable {
     }
 }
 
+public struct VolumeMount: Sendable, Equatable {
+    public enum Source: Sendable, Equatable {
+        /// 絶対パスであること。
+        case hostPath(String)
+        case named(String)
+        case anonymous
+    }
+
+    public var source: Source
+    public var target: String
+    public var isReadOnly: Bool
+
+    public init(source: Source, target: String, isReadOnly: Bool = false) {
+        self.source = source
+        self.target = target
+        self.isReadOnly = isReadOnly
+    }
+}
+
 public struct ContainerSpec: Sendable, Equatable {
     public var id: String
     public var image: String
@@ -53,6 +72,7 @@ public struct ContainerSpec: Sendable, Equatable {
     public var entrypoint: String?
     public var arguments: [String]
     public var isNetworkEnabled: Bool
+    public var volumes: [VolumeMount]
 
     public init(
         id: String,
@@ -62,7 +82,8 @@ public struct ContainerSpec: Sendable, Equatable {
         labels: [String: String] = [:],
         entrypoint: String? = nil,
         arguments: [String] = [],
-        isNetworkEnabled: Bool = true
+        isNetworkEnabled: Bool = true,
+        volumes: [VolumeMount] = []
     ) {
         self.id = id
         self.image = image
@@ -72,6 +93,7 @@ public struct ContainerSpec: Sendable, Equatable {
         self.entrypoint = entrypoint
         self.arguments = arguments
         self.isNetworkEnabled = isNetworkEnabled
+        self.volumes = volumes
     }
 }
 
@@ -116,4 +138,5 @@ public enum ContainerRuntimeError: Error, Equatable {
     case notRunning(id: String)
     case fileNotFound(id: String, path: String)
     case registryNotAllowed(String)
+    case hostMountNotAllowed(String)
 }

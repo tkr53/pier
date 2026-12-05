@@ -16,7 +16,7 @@ struct MCPServe: AsyncParsableCommand {
         // stdout は JSON-RPC 専用。ここで print すると通信が壊れるため、診断出力は stderr に限る
         let runtime = ActivityRecordingRuntime(
             base: RegistryPolicyRuntime(
-                base: XPCContainerRuntime(),
+                base: HostMountPolicyRuntime(base: XPCContainerRuntime()),
                 allowedRegistries: Self.allowedRegistries(),
                 resolver: XPCRegistryResolver()
             ),
