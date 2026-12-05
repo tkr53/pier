@@ -1,8 +1,30 @@
 import Yams
 
 public enum ComposeParser {
-    public static func parse(_ yaml: String) throws -> ComposeProject {
-        try YAMLDecoder().decode(ComposeProject.self, from: yaml)
+    /// `environment` は `${VAR}` の展開に使う。既定の空にすると既定値の書式だけが効き、ホストの環境変数は入らない。
+    public static func parse(_ yaml: String, environment: [String: String] = [:]) throws -> ComposeProject {
+        guard let node = try Yams.compose(yaml: yaml) else {
+            return try YAMLDecoder().decode(ComposeProject.self, from: yaml)
+        }
+        // 解析前の文字列に展開すると、値に含まれる改行や ":" でファイルの構造を書き換えられるため、解析後の値だけを展開する
+        return try YAMLDecoder().decode(ComposeProject.self, from: interpolated(node, environment: environment))
+    }
+
+    private static func interpolated(_ node: Node, environment: [String: String]) throws -> Node {
+        switch node {
+        case .scalar(var scalar):
+            guard scalar.string.contains("$") else { return node }
+            scalar.string = try ComposeInterpolation.interpolate(scalar.string, environment: environment)
+            return .scalar(scalar)
+        case .mapping(let mapping):
+            let pairs = try mapping.map { ($0.key, try interpolated($0.value, environment: environment)) }
+            return .mapping(Node.Mapping(pairs, mapping.tag, mapping.style, mapping.mark))
+        case .sequence(let sequence):
+            let nodes = try sequence.map { try interpolated($0, environment: environment) }
+            return .sequence(Node.Sequence(nodes, sequence.tag, sequence.style, sequence.mark))
+        case .alias:
+            return node
+        }
     }
 }
 

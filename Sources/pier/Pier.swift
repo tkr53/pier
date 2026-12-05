@@ -52,8 +52,18 @@ struct ProjectOptions: ParsableArguments {
 
     func loadProject() throws -> ComposeProject {
         let fileURL = try resolveFileURL()
-        return try ComposeParser.parse(String(contentsOf: fileURL, encoding: .utf8))
-            .resolvingHostPaths(relativeTo: fileURL.deletingLastPathComponent())
+        let directory = fileURL.deletingLastPathComponent()
+        return try ComposeParser.parse(String(contentsOf: fileURL, encoding: .utf8), environment: Self.interpolationEnvironment(directory: directory))
+            .resolvingHostPaths(relativeTo: directory)
+    }
+
+    /// Compose と同じく、シェルの環境変数を .env より優先する。
+    private static func interpolationEnvironment(directory: URL) throws -> [String: String] {
+        let dotEnvURL = directory.appendingPathComponent(".env")
+        let dotEnv = FileManager.default.fileExists(atPath: dotEnvURL.path)
+            ? DotEnv.parse(try String(contentsOf: dotEnvURL, encoding: .utf8))
+            : [:]
+        return dotEnv.merging(ProcessInfo.processInfo.environment) { _, shell in shell }
     }
 }
 
