@@ -88,7 +88,9 @@ extension Compose {
         func run() async throws {
             let projectName = try options.resolveProjectName()
             let orchestrator = ComposeOrchestrator(runtime: makeCLIRuntime(), builder: ContainerCLIImageBuilder())
-            try await orchestrator.up(try options.loadProject(), projectName: projectName) { printEvent($0) }
+            let project = try options.loadProject()
+            try project.validateNoSocketMounts()
+            try await orchestrator.up(project, projectName: projectName) { printEvent($0) }
         }
     }
 
