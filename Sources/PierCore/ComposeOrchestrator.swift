@@ -8,6 +8,8 @@ public enum ComposeLabel {
     public static let service = "pier.compose.service"
     /// compose_down はファイルを受け取らないため、停止順に必要な依存関係もラベルに残す（カンマ区切り）。
     public static let dependsOn = "pier.compose.depends_on"
+    /// 再起動はファイルを持たない常駐アプリが行うため、restart もラベルに残す。
+    public static let restart = "pier.compose.restart"
 }
 
 public enum ComposeError: Error, Equatable {
@@ -204,6 +206,11 @@ public struct ComposeOrchestrator: Sendable {
     private static let maxHostsFileBytes = 1 << 20
 
     /// apple/container には --add-host もサービス名の DNS もないため、各コンテナの /etc/hosts に直接書く。
+    /// 再起動で IP が変わったときに、プロジェクト内の全コンテナの /etc/hosts を書き直す。
+    public func refreshHosts(projectName: String) async throws {
+        try await updateHosts(projectName: projectName)
+    }
+
     private func updateHosts(projectName: String) async throws {
         let running = try await ps(projectName: projectName).filter { $0.status == .running }
         let entries = running.compactMap { container -> (service: String, address: String)? in
@@ -225,7 +232,13 @@ public struct ComposeOrchestrator: Sendable {
                     }
                     let merged = HostsFile.merging(existing, entries: entries)
                     guard merged != existing else { return }
-                    try await runtime.writeFile(id: container.id, path: Self.hostsPath, contents: Data(merged.utf8))
+                    do {
+                        try await runtime.writeFile(id: container.id, path: Self.hostsPath, contents: Data(merged.utf8))
+                    } catch {
+                        // 一覧を取った後に止まったコンテナには書けない。起動し直せば Pier が書き直すので、他のコンテナの更新は続ける
+                        let isStillRunning = try await runtime.list().first { $0.id == container.id }?.status == .running
+                        if isStillRunning { throw error }
+                    }
                 }
             }
             try await group.waitForAll()
@@ -284,6 +297,9 @@ public struct ComposeOrchestrator: Sendable {
         var labels = [ComposeLabel.project: projectName, ComposeLabel.service: serviceName]
         if !service.dependsOn.isEmpty {
             labels[ComposeLabel.dependsOn] = service.dependsOn.sorted().joined(separator: ",")
+        }
+        if service.restart != .no {
+            labels[ComposeLabel.restart] = service.restart.labelValue
         }
         var spec = ContainerSpec(
             id: Self.containerID(projectName: projectName, service: serviceName),

@@ -48,6 +48,7 @@ public struct ComposeService: Sendable, Equatable, Decodable {
     public var healthyDependencies: Set<String> = []
     public var healthcheck: ComposeHealthcheck?
     public var build: ComposeBuild?
+    public var restart: ComposeRestartPolicy = .no
 
     public init(
         image: String? = nil,
@@ -62,7 +63,7 @@ public struct ComposeService: Sendable, Equatable, Decodable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case image, ports, environment, command, volumes, healthcheck, build
+        case image, ports, environment, command, volumes, healthcheck, build, restart
         case dependsOn = "depends_on"
     }
 
@@ -78,6 +79,7 @@ public struct ComposeService: Sendable, Equatable, Decodable {
         build = try container.decodeIfPresent(ComposeBuild.self, forKey: .build)
         command = try container.decodeIfPresent(CommandValue.self, forKey: .command)?.arguments
         volumes = try container.decodeIfPresent([ComposeVolume].self, forKey: .volumes) ?? []
+        restart = try container.decodeIfPresent(String.self, forKey: .restart).map(ComposeRestartPolicy.init(parsing:)) ?? .no
     }
 }
 
