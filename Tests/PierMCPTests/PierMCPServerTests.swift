@@ -21,7 +21,7 @@ struct PierMCPServerTests {
         ])
 
         #expect(initializeResult.serverInfo.name == "pier")
-        #expect(tools.count == 11)
+        #expect(tools.count == 13)
         #expect(isError != true)
         #expect(try await runtime.list().map(\.id) == ["demo-web"])
 

@@ -268,3 +268,73 @@ struct DashboardModelTests {
         #expect(events.map(\.target) == ["python:3.13-alpine", "personal-db"])
     }
 }
+
+@Suite("DashboardModel のボリュームとネットワーク")
+@MainActor
+struct DashboardResourceTests {
+    actor MemoryLog: ActivityLog {
+        var events: [ActivityEvent] = []
+        func append(_ event: ActivityEvent) { events.append(event) }
+        func recent(limit: Int) -> [ActivityEvent] { Array(events.suffix(limit)) }
+    }
+
+    private let runtime = InMemoryContainerRuntime()
+    private let resources = InMemoryResourceRuntime()
+
+    private func makeModel() -> DashboardModel {
+        DashboardModel(runtime: runtime, activityLog: MemoryLog(), resources: resources)
+    }
+
+    @Test("refresh でボリュームとネットワークを、使っているコンテナと合わせて読み込む")
+    func refreshLoadsResources() async throws {
+        try await resources.createVolume(name: "data", labels: [:])
+        try await runtime.create(ContainerSpec(id: "db", image: "postgres", volumes: [VolumeMount(source: .named("data"), target: "/data")]))
+        let model = makeModel()
+
+        await model.refresh()
+
+        #expect(model.volumes.map(\.name) == ["data"])
+        #expect(model.volumes.first?.usedBy == ["db"])
+        #expect(model.networks.map(\.name) == ["default"])
+        #expect(model.networks.first?.usedBy == ["db"])
+    }
+
+    @Test("作成した資源はすぐ一覧に出る。サブネットは前後の空白を除き、空ならデーモンに任せる")
+    func createsResources() async throws {
+        let model = makeModel()
+
+        #expect(await model.createVolume(name: " data "))
+        #expect(await model.createNetwork(name: "backend", subnet: "  "))
+        #expect(await model.createNetwork(name: "frontend", subnet: " 192.168.100.0/24 "))
+
+        #expect(model.volumes.map(\.name) == ["data"])
+        #expect(model.networks.map(\.name) == ["backend", "default", "frontend"])
+        #expect(model.networks.first { $0.name == "backend" }?.summary.ipv4Subnet == nil)
+        #expect(model.networks.first { $0.name == "frontend" }?.summary.ipv4Subnet == "192.168.100.0/24")
+    }
+
+    @Test("作成や削除に失敗したら false を返して理由を lastError に残し、一覧は変えない")
+    func reportsFailures() async throws {
+        try await resources.createVolume(name: "data", labels: [:])
+        try await runtime.create(ContainerSpec(id: "db", image: "postgres", volumes: [VolumeMount(source: .named("data"), target: "/data")]))
+        let model = makeModel()
+        await model.refresh()
+
+        #expect(await model.createVolume(name: "data") == false)
+        await model.deleteVolume(name: "data")
+        #expect(model.lastError == ResourceError.inUse(name: "data", containers: ["db"]).description)
+        #expect(model.volumes.map(\.name) == ["data"])
+
+        await model.deleteNetwork(name: "default")
+        #expect(model.lastError == ResourceError.builtinNetwork(name: "default").description)
+    }
+
+    @Test("資源を渡さなければ一覧は空のまま、コンテナの表示には影響しない")
+    func worksWithoutResources() async throws {
+        let model = DashboardModel(runtime: runtime, activityLog: MemoryLog())
+        await model.refresh()
+        #expect(model.volumes.isEmpty)
+        #expect(model.networks.isEmpty)
+        #expect(model.lastError == nil)
+    }
+}

@@ -27,7 +27,13 @@ public actor InMemoryContainerRuntime: ContainerRuntime {
 
     public func create(_ spec: ContainerSpec) throws {
         guard containers[spec.id] == nil else { throw ContainerRuntimeError.alreadyExists(id: spec.id) }
-        containers[spec.id] = ContainerSummary(id: spec.id, image: spec.image, status: .stopped, labels: spec.labels)
+        var summary = ContainerSummary(id: spec.id, image: spec.image, status: .stopped, labels: spec.labels)
+        summary.volumeNames = spec.volumes.compactMap { mount in
+            guard case .named(let name) = mount.source else { return nil }
+            return name
+        }
+        summary.networkNames = spec.isNetworkEnabled ? [NetworkSummary.defaultName] : []
+        containers[spec.id] = summary
         specs[spec.id] = spec
     }
 
