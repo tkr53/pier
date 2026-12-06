@@ -24,7 +24,7 @@ struct LocalizationTests {
         #expect(String(localized: "Quit", bundle: english) == "Quit")
     }
 
-    @Test("カタログのすべてのキーに日本語訳があり、書式指定子の並びがキーと一致する")
+    @Test("訳のファイルのすべてのキーに日本語訳があり、書式指定子の並びがキーと一致する")
     func catalogIsComplete() throws {
         let url = try #require(Bundle.module.url(forResource: "ja", withExtension: "lproj")?.appendingPathComponent("Localizable.strings"))
         let translations = try #require(NSDictionary(contentsOf: url) as? [String: String])

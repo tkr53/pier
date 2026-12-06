@@ -141,7 +141,7 @@ swift run pier compose up     # CLI
 | ターゲット | 役割 |
 |---|---|
 | `ComposeKit` | Compose ファイルの解析と起動順の計算 |
-| `PierLocalization` | アプリと CLI の訳（`Localizable.xcstrings`） |
+| `PierLocalization` | アプリと CLI の訳（`Resources/ja.lproj/Localizable.strings`） |
 | `RuntimeKit` | ランタイムの抽象（`ContainerRuntime`）、テスト用実装、レジストリ制限 |
 | `RuntimeXPC` | apple/container への XPC 実装 |
 | `PierCore` | Compose の実行、サンドボックス、操作ログ |
@@ -151,7 +151,7 @@ swift run pier compose up     # CLI
 
 操作ログやレジストリ制限は `ContainerRuntime` を包むデコレータとして実装し、入口（CLI・MCP・GUI）で組み合わせています。
 
-画面や CLI に出す文字列は、コードに英語で書き、`Sources/PierLocalization/Localizable.xcstrings` に日本語訳を足します（Swift の文字列補間からは `%@`・`%lld` のキーができるため、キーに位置指定は付けません）。アプリは SwiftUI の既定の引き方、CLI とライブラリは `String(localized:bundle: .pierLocalized)` を使います。すべてのキーに訳があり書式指定子が一致することはテストで確かめています。
+画面や CLI に出す文字列は、コードに英語で書き、`Sources/PierLocalization/Resources/ja.lproj/Localizable.strings` に日本語訳を足します（Swift の文字列補間からは `%@`・`%lld` のキーができるため、キーに位置指定は付けません）。アプリは SwiftUI の既定の引き方、CLI とライブラリは `String(localized:bundle: .pierLocalized)` を使います。すべてのキーに訳があり書式指定子が一致することはテストで確かめています。SwiftPM 6.4 より前は `.xcstrings` を変換せずにコピーするため、String Catalog ではなく `.strings` で持っています。
 
 ## 既知の制限
 

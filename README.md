@@ -141,7 +141,7 @@ swift run pier compose up     # CLI
 | Target | Role |
 |---|---|
 | `ComposeKit` | Parsing Compose files and computing start order |
-| `PierLocalization` | Translations for the app and CLI (`Localizable.xcstrings`) |
+| `PierLocalization` | Translations for the app and CLI (`Resources/ja.lproj/Localizable.strings`) |
 | `RuntimeKit` | Runtime abstraction (`ContainerRuntime`), a test implementation, registry restrictions |
 | `RuntimeXPC` | XPC implementation for apple/container |
 | `PierCore` | Running Compose, sandboxes, the activity log |
@@ -151,7 +151,7 @@ swift run pier compose up     # CLI
 
 The activity log and registry restrictions are decorators wrapping `ContainerRuntime`, composed at each entry point (CLI, MCP, GUI).
 
-To add a user-facing string, write it in English in the code and add a Japanese translation to `Sources/PierLocalization/Localizable.xcstrings` (keys have no positional specifiers, since Swift's string interpolation produces `%@` and `%lld`). The app uses SwiftUI's default lookup; the CLI and libraries use `String(localized:bundle: .pierLocalized)`. A test checks that every key has a translation with matching format specifiers.
+To add a user-facing string, write it in English in the code and add a Japanese translation to `Sources/PierLocalization/Resources/ja.lproj/Localizable.strings` (keys have no positional specifiers, since Swift's string interpolation produces `%@` and `%lld`). The app uses SwiftUI's default lookup; the CLI and libraries use `String(localized:bundle: .pierLocalized)`. A test checks that every key has a translation with matching format specifiers. Translations are kept as a `.strings` file rather than a String Catalog because SwiftPM before 6.4 copies `.xcstrings` without compiling it.
 
 ## Known limitations
 

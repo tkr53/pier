@@ -29,7 +29,7 @@ let package = Package(
             name: "PierApp",
             dependencies: ["PierCore", "PierDashboard", "RuntimeKit", "RuntimeXPC"]
         ),
-        .target(name: "PierLocalization", resources: [.process("Localizable.xcstrings")]),
+        .target(name: "PierLocalization", resources: [.process("Resources")]),
         .target(
             name: "ComposeKit",
             dependencies: ["PierLocalization", .product(name: "Yams", package: "Yams")]
