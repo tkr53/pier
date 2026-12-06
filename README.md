@@ -33,7 +33,7 @@ To launch at login, turn on "Launch at login" in Pier's settings (⌘,).
 The CLI ships inside the app at `Pier.app/Contents/Helpers/pier`.
 
 ```bash
-pier compose up      # Create and start in dependency order (running services are left as is)
+pier compose up      # Create and start in dependency order (recreates only services whose configuration changed)
 pier compose ps      # List the project's containers
 pier compose down    # Stop and delete the project's containers
 ```
@@ -148,7 +148,9 @@ The activity log and registry restrictions are decorators wrapping `ContainerRun
 - **Services that expect a Docker daemon**: apple/container cannot share UNIX sockets into the VM, so mounts such as `/var/run/docker.sock` are rejected before startup.
 - **Named volume contents**: Unlike Docker, files and ownership from the image are not copied into an empty volume. The volume root contains `lost+found` and is owned by root. For example, set postgres's `PGDATA` to a subdirectory, and for images that run as non-root, fix the volume's ownership.
 - **Sharing named volumes**: In apple/container a named volume can be attached to only one container at a time, so configurations that share one across services are rejected before startup.
-- **Configuration changes**: `up` does not recreate existing containers. After changing the configuration, run `down` and then `up`.
+- **Configuration changes**: `up` stores a hash of each container's configuration in a label and recreates only the services whose configuration changed (named volumes are kept; files inside the container are lost).
+  - Containers created by an older Pier have no hash and are not recreated. Run `down` once and then `up`.
+  - Changing only the source of a `build` service does not change the configuration, so it is neither rebuilt nor recreated.
 - **Activity log volume**: Writes to `/etc/hosts` are also logged, so projects with many services add entries on every `up`.
 
 ## License
