@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "pier": {
+      "command": "/Applications/Pier.app/Contents/Helpers/pier",
+      "args": ["mcp"],
+      "env": {
+        "PIER_ALLOWED_REGISTRIES": "${PIER_ALLOWED_REGISTRIES:-docker.io}"
+      }
+    }
+  }
+}

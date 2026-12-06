@@ -1,0 +1,25 @@
+{
+  "name": "pier",
+  "owner": {
+    "name": "tkr53",
+    "url": "https://github.com/tkr53"
+  },
+  "metadata": {
+    "description": "Claude Code plugin for Pier, the macOS dashboard, Compose-compatible CLI, and MCP server for apple/container."
+  },
+  "plugins": [
+    {
+      "name": "pier",
+      "source": "./plugin",
+      "description": "Run Compose projects and disposable sandboxes on apple/container through Pier, with guidance on its limits and how to work around them.",
+      "version": "0.1.0",
+      "author": {
+        "name": "tkr53",
+        "url": "https://github.com/tkr53"
+      },
+      "homepage": "https://github.com/tkr53/pier",
+      "license": "MIT",
+      "keywords": ["apple-container", "containers", "compose", "sandbox", "macos", "mcp"]
+    }
+  ]
+}

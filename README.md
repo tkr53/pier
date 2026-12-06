@@ -90,6 +90,17 @@ claude mcp add pier -- /Applications/Pier.app/Contents/Helpers/pier mcp
 
 The settings screen also shows a ready-to-copy registration command.
 
+### Claude Code plugin
+
+For Claude Code, the plugin registers the MCP server and adds a skill that teaches Claude how to use Pier's tools and work around apple/container's differences from Docker (socket mounts, named volume ownership, DNS, and so on).
+
+```text
+/plugin marketplace add tkr53/pier
+/plugin install pier@pier
+```
+
+If you already registered the server with `claude mcp add pier`, remove it with `claude mcp remove pier` to avoid running two copies. The plugin passes `PIER_ALLOWED_REGISTRIES` from the environment Claude Code starts in (default `docker.io`).
+
 | Tool | Description |
 |---|---|
 | `list_containers` | List all containers |

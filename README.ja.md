@@ -90,6 +90,17 @@ claude mcp add pier -- /Applications/Pier.app/Contents/Helpers/pier mcp
 
 設定画面にも、そのままコピーできる登録コマンドが表示されます。
 
+### Claude Code プラグイン
+
+Claude Code ではプラグインも使えます。MCP サーバーを登録し、Pier のツールの使い方と、apple/container が Docker と違う点（ソケットのマウント、名前付きボリュームの所有者、DNS など）への対処を Claude に教えるスキルを追加します。
+
+```text
+/plugin marketplace add tkr53/pier
+/plugin install pier@pier
+```
+
+すでに `claude mcp add pier` で登録している場合は、二重に動かないよう `claude mcp remove pier` で外してください。`PIER_ALLOWED_REGISTRIES` は Claude Code を起動した環境の値を引き継ぎます（既定は `docker.io`）。
+
 | ツール | 内容 |
 |---|---|
 | `list_containers` | すべてのコンテナを一覧 |
