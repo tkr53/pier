@@ -1,152 +1,158 @@
 # Pier
 
-[apple/container](https://github.com/apple/container) 向けの macOS ダッシュボード。Compose 互換の CLI と、AI エージェントが MCP で操作できるサーバーを同梱しています。
+English | [日本語](README.ja.md)
 
-- **ダッシュボード**：コンテナを Compose プロジェクト・サンドボックス・その他に分けて一覧し、起動・停止・削除、ログ、CPU とメモリのグラフを表示します。メニューバーには実行中の数とエージェントの最近の操作が出ます。
-- **Compose 互換**：`compose.yaml` のサービスを依存順に起動します。
-- **AI エージェント向け**：MCP サーバーとして、Compose 操作と使い捨てのサンドボックスを提供します。CLI・MCP・GUI の操作はすべて一つの操作ログに記録され、ダッシュボードで「誰が何をしたか」を確認できます。
+A macOS dashboard for [apple/container](https://github.com/apple/container), bundled with a Compose-compatible CLI and an MCP server that AI agents can drive.
 
-## 必要なもの
+- **Dashboard**: Lists containers grouped into Compose projects, sandboxes, and others. Start, stop, and delete them, view logs, and watch CPU and memory graphs. The menu bar shows the number of running containers and recent agent activity.
+- **Compose-compatible**: Starts the services in `compose.yaml` in dependency order.
+- **Built for AI agents**: As an MCP server, Pier offers Compose operations and disposable sandboxes. Every CLI, MCP, and GUI operation goes into one activity log, so the dashboard shows who did what.
 
-- macOS 26 以降（Apple シリコン）
-- apple/container **1.7.1**（`container system start` で起動しておく）
-- Compose のサービス名を DNS で引くには、一度だけ `sudo container system dns create pier` を実行する（後述）
-- ビルドする場合は Swift 6.2 以降
+## Requirements
 
-Pier は container デーモンと XPC で直接通信します。メッセージ形式を一致させるため、依存を 1.7.1 に固定しています。デーモンの版を上げる場合は `Package.swift` も合わせてください。
+- macOS 26 or later (Apple silicon)
+- apple/container **1.7.1** (start it with `container system start`)
+- To resolve Compose service names over DNS, run `sudo container system dns create pier` once (see below)
+- Swift 6.2 or later to build
 
-## インストール
+Pier talks to the container daemon directly over XPC. To keep the message format in sync, the dependency is pinned to 1.7.1. If you upgrade the daemon, update `Package.swift` as well.
+
+## Installation
 
 ```bash
 scripts/package-app.sh
 cp -R dist/Pier.app /Applications/
 ```
 
-`dist/Pier.app` にアプリを組み立て、アドホック署名します。ほかの Mac に配るには Developer ID での署名と公証が必要です。
+This assembles the app in `dist/Pier.app` and signs it ad hoc. Distributing it to other Macs requires Developer ID signing and notarization.
 
-ログイン時に起動するには、Pier の設定画面（⌘,）で「ログイン時に起動」をオンにします。
+To launch at login, turn on "Launch at login" in Pier's settings (⌘,).
 
 ## CLI
 
-CLI はアプリ内の `Pier.app/Contents/Helpers/pier` に同梱されています。
+The CLI ships inside the app at `Pier.app/Contents/Helpers/pier`.
 
 ```bash
-pier compose up      # 依存順に作成・起動（設定が変わったサービスだけ作り直す）
-pier compose ps      # プロジェクトのコンテナ一覧
-pier compose down    # プロジェクトのコンテナを停止・削除
+pier compose up      # Create and start in dependency order (recreates only services whose configuration changed)
+pier compose ps      # List the project's containers
+pier compose down    # Stop and delete the project's containers
 ```
 
-| オプション | 意味 | 省略時 |
+| Option | Meaning | Default |
 |---|---|---|
-| `-f, --file` | Compose ファイル | カレントディレクトリの `compose.yaml` など |
-| `-p, --project-name` | プロジェクト名 | Compose ファイルのあるディレクトリ名 |
+| `-f, --file` | Compose file | `compose.yaml` etc. in the current directory |
+| `-p, --project-name` | Project name | Name of the directory containing the Compose file |
 
-対応しているキーは次のとおりです。
+Supported keys:
 
-| キー | 補足 |
+| Key | Notes |
 |---|---|
 | `image`・`ports`・`environment` | |
-| `command` | リスト形式と文字列形式（シェルと同じ引用規則で分割） |
-| `depends_on` | `condition: service_started` と `service_healthy` |
-| `healthcheck` | `test`（CMD / CMD-SHELL / 文字列）・`interval`・`timeout`・`retries`・`start_period`。`service_healthy` で待たれているものだけ使う。待ちは最長 15 分 |
-| `volumes` | ホストのパス・名前付き・匿名。短い書式と長い書式。名前付きボリュームは `<プロジェクト>_<名前>` になる |
-| `restart` | `no`・`always`・`unless-stopped`・`on-failure[:回数]`。Pier のアプリが起動している間だけ働く（後述） |
-| `build` | `context`・`dockerfile`・`target`。`container build` で作る。イメージ名は `image`、なければ `<プロジェクト>-<サービス>:latest` |
+| `command` | List or string form (split with shell quoting rules) |
+| `depends_on` | `condition: service_started` and `service_healthy` |
+| `healthcheck` | `test` (CMD / CMD-SHELL / string), `interval`, `timeout`, `retries`, `start_period`. Used only when a dependent waits with `service_healthy`. Waits at most 15 minutes |
+| `volumes` | Host paths, named, and anonymous volumes. Short and long syntax. Named volumes become `<project>_<name>` |
+| `restart` | `no`, `always`, `unless-stopped`, `on-failure[:count]`. Works only while the Pier app is running (see below) |
+| `build` | `context`, `dockerfile`, `target`. Built with `container build`. The image name is `image`, or `<project>-<service>:latest` if absent |
 
-- `${VAR}`・`${VAR:-default}`・`${VAR:?message}` などの変数展開に対応します。値はシェルの環境変数、次に Compose ファイルと同じ場所の `.env` から取ります。
-- サービス名で互いに接続できます。
-  - `pier` ドメインを登録してあれば、各サービスに `<サービス>.<プロジェクト>.pier` という DNS の別名を付け、検索ドメインで短いサービス名のまま、起動した瞬間から引けます。
-  - あわせて各コンテナの `/etc/hosts` にも書き込みます（ドメイン未登録のときはこちらだけ。起動後に書くため、起動直後の接続は失敗することがあります）。
+- Variable interpolation such as `${VAR}`, `${VAR:-default}`, and `${VAR:?message}` is supported. Values come from the shell environment, then from a `.env` file next to the Compose file.
+- Services can reach each other by service name.
+  - If the `pier` domain is registered, each service gets a DNS alias `<service>.<project>.pier`, and thanks to the search domain the short service name resolves from the moment the container starts.
+  - Pier also writes each container's `/etc/hosts` (the only mechanism when the domain is not registered; because it is written after startup, connections made right after startup may fail).
 
 ```bash
 sudo container system dns create pier
 ```
-- `down` は依存される側を後に止めます。
-- `networks`・`service_completed_successfully` には未対応です（`networks` は無視します）。
+- `down` stops dependencies after the services that depend on them.
+- `networks` and `service_completed_successfully` are not supported (`networks` is ignored).
 
 ### restart
 
-apple/container には再起動の仕組みがないため、常駐している Pier のアプリが数秒おきに見て、止まったコンテナを起動し直します（間隔は 1 秒から倍々に、最大 60 秒。10 秒動き続けたら数え直し）。
+apple/container has no restart mechanism, so the resident Pier app checks every few seconds and starts stopped containers again (the interval doubles from 1 second up to 60 seconds, and resets after the container stays up for 10 seconds).
 
-- Pier（アプリ・CLI・MCP）から止めたコンテナは起動し直しません。`container stop` で直接止めたものは見分けられず、起動し直します。
-- 操作ログに起動の記録がなく、アプリが動いているところも見ていないコンテナ（ログが入れ替わるほど前に止まったものなど）は、履歴を確かめられないため起動し直しません。
-- apple/container からは終了コードを得られないため、`on-failure` は手動以外で止まったものすべてを失敗とみなします。
+- Containers stopped through Pier (app, CLI, or MCP) are not restarted. Containers stopped directly with `container stop` cannot be told apart and are restarted.
+- Containers with no start record in the activity log that the app has never seen running (for example, ones stopped long enough ago that the log has rotated) are not restarted, because their history cannot be verified.
+- apple/container does not report exit codes, so `on-failure` treats every stop other than a manual one as a failure.
 
-## AI エージェントから使う（MCP）
+## Using from AI agents (MCP)
 
 ```bash
 claude mcp add pier -- /Applications/Pier.app/Contents/Helpers/pier mcp
 ```
 
-設定画面にも、そのままコピーできる登録コマンドが表示されます。
+The settings screen also shows a ready-to-copy registration command.
 
-| ツール | 内容 |
+| Tool | Description |
 |---|---|
-| `list_containers` | すべてのコンテナを一覧 |
-| `compose_up` / `compose_ps` / `compose_down` | Compose プロジェクトの操作（YAML 文字列かファイルパスで指定） |
-| `container_logs` | ログの末尾（最大 1000 行） |
-| `sandbox_create` | サンドボックスを作成（既定 `alpine:latest`、**ネットワークは既定で遮断**） |
-| `sandbox_exec` | コマンド実行（既定 60 秒、最大 600 秒でタイムアウト） |
-| `sandbox_write_file` / `sandbox_read_file` | ファイルの読み書き（最大 1 MiB、絶対パスのみ） |
-| `sandbox_list` / `sandbox_destroy` | 一覧と破棄 |
+| `list_containers` | List all containers |
+| `compose_up` / `compose_ps` / `compose_down` | Operate a Compose project (given as a YAML string or a file path) |
+| `container_logs` | Tail of the logs (up to 1000 lines) |
+| `sandbox_create` | Create a sandbox (default `alpine:latest`, **network blocked by default**) |
+| `sandbox_exec` | Run a command (times out after 60 seconds by default, 600 at most) |
+| `sandbox_write_file` / `sandbox_read_file` | Read and write files (up to 1 MiB, absolute paths only) |
+| `sandbox_list` / `sandbox_destroy` | List and destroy |
 
-サンドボックス用の操作（exec・ファイル操作・破棄）は、Pier が作ったサンドボックスにしか効きません。サンドボックスは `ttl_minutes`（既定 60 分、最長 24 時間）を過ぎると、Pier のアプリか MCP サーバーが自動で削除します。
+Sandbox operations (exec, file operations, destroy) only work on sandboxes Pier created. Once `ttl_minutes` (default 60 minutes, at most 24 hours) passes, the Pier app or MCP server deletes the sandbox automatically.
 
-### 承認
+### Approval
 
-次の操作は、実行の前に人の承認を求めます。
+These operations ask a human for approval first:
 
-- ネットワーク有効のサンドボックスの作成
-- Pier が作っていないコンテナのログの読み取り
+- Creating a sandbox with network access
+- Reading logs of a container Pier did not create
 
-Pier のアプリが起動していれば、ウィンドウとメニューバーに承認待ちが出ます。起動していなければ、MCP クライアント（Claude Code など）の確認ダイアログ（elicitation）で尋ねます。どちらでも確認できないとき、または 2 分以内に応答がないときは拒否します。
+If the Pier app is running, pending approvals appear in its window and menu bar. Otherwise Pier asks through the MCP client's confirmation dialog (elicitation), for example in Claude Code. If neither can ask, or nobody answers within 2 minutes, the operation is denied.
 
-この承認が守るのは MCP 経由の操作だけです。Mac 上で自由にシェルを使えるエージェントは、`container` コマンドを直接実行して Pier を迂回できます。
+Approval only guards operations that go through MCP. An agent with free shell access on the Mac can bypass Pier by running the `container` command directly.
 
-### 取得できるイメージの制限
+### Image registry restrictions
 
-エージェントがイメージ名を使って外部へ情報を送れないよう、MCP 経由では取得元のレジストリを限定しています。既定は `docker.io` だけです。
+So that agents cannot leak information through image names, MCP limits which registries images can be pulled from. The default is `docker.io` only.
 
 ```bash
 claude mcp add pier --env PIER_ALLOWED_REGISTRIES=docker.io,ghcr.io -- /Applications/Pier.app/Contents/Helpers/pier mcp
 ```
 
-同じ理由で、MCP 経由では `build` とホストのパスのマウントも拒否し、変数展開にホストの環境変数を使いません（既定値の書式だけが効きます）。名前付きボリュームは使えます。人が使う `pier compose` にはこれらの制限はありません。
+For the same reason, MCP also rejects `build` and host path mounts, and does not use host environment variables for interpolation (only default-value syntax takes effect). Named volumes are allowed. The human-facing `pier compose` has none of these restrictions.
 
-## 操作ログ
+## Activity log
 
-`~/Library/Application Support/Pier/activity.jsonl` に JSON Lines で追記します。5 MiB を超えると `.1` に退避します（1 世代のみ）。
+Pier appends JSON Lines to `~/Library/Application Support/Pier/activity.jsonl`. Past 5 MiB, the file is rotated to `.1` (one generation only).
 
-- 記録するのは状態を変える操作（作成・起動・停止・削除・exec・ファイル読み書き）です。一覧・ログ・統計の取得は記録しません。
-- exec のコマンドはトークンやパスワードらしき値を `***` に伏せて記録します。ファイルの中身は記録せず、パスとサイズだけを残します。
+- Only state-changing operations are recorded (create, start, stop, delete, exec, file reads and writes). Listing, logs, and stats are not.
+- Exec commands are recorded with values that look like tokens or passwords masked as `***`. File contents are not recorded, only the path and size.
 
-## 開発
+## Development
 
 ```bash
-swift test                    # テスト
-swift run PierApp             # GUI をバンドルせずに起動（ログイン時起動は使えない）
+swift test                    # Tests
+swift run PierApp             # Run the GUI without bundling (launch at login is unavailable)
 swift run pier compose up     # CLI
 ```
 
-| ターゲット | 役割 |
+| Target | Role |
 |---|---|
-| `ComposeKit` | Compose ファイルの解析と起動順の計算 |
-| `RuntimeKit` | ランタイムの抽象（`ContainerRuntime`）、テスト用実装、レジストリ制限 |
-| `RuntimeXPC` | apple/container への XPC 実装 |
-| `PierCore` | Compose の実行、サンドボックス、操作ログ |
-| `PierMCP` | MCP のツール定義とサーバー |
-| `PierDashboard` | ダッシュボードの状態とメトリクス履歴 |
-| `PierApp` / `pier` | GUI と CLI の入口 |
+| `ComposeKit` | Parsing Compose files and computing start order |
+| `RuntimeKit` | Runtime abstraction (`ContainerRuntime`), a test implementation, registry restrictions |
+| `RuntimeXPC` | XPC implementation for apple/container |
+| `PierCore` | Running Compose, sandboxes, the activity log |
+| `PierMCP` | MCP tool definitions and the server |
+| `PierDashboard` | Dashboard state and metrics history |
+| `PierApp` / `pier` | GUI and CLI entry points |
 
-操作ログやレジストリ制限は `ContainerRuntime` を包むデコレータとして実装し、入口（CLI・MCP・GUI）で組み合わせています。
+The activity log and registry restrictions are decorators wrapping `ContainerRuntime`, composed at each entry point (CLI, MCP, GUI).
 
-## 既知の制限
+## Known limitations
 
-- **起動直後の名前解決（`pier` ドメイン未登録のとき）**：`/etc/hosts` はコンテナが起動してから書き込むため、起動した瞬間にほかのサービスへ接続するプログラムは失敗することがあります。`sudo container system dns create pier` で DNS を使えるようにしてください。
-- **Docker デーモン前提のサービス**：apple/container は UNIX ソケットを VM の中へ共有できないため、`/var/run/docker.sock` などのマウントは起動前に拒否します。
-- **名前付きボリュームの中身**：Docker と違い、空のボリュームにイメージ内のファイルや所有者をコピーしません。ボリュームの直下には `lost+found` があり、所有者は root です。postgres は `PGDATA` をサブディレクトリにする、root 以外で動くイメージはボリュームの所有者を合わせる、などの対応が要ります。
-- **名前付きボリュームの共有**：apple/container の名前付きボリュームは同時に 1 つのコンテナにしか接続できないため、複数のサービスで共有する構成は起動前に拒否します。
-- **設定の変更**：`up` はコンテナの設定のハッシュをラベルに残し、変わったサービスだけ作り直します（名前付きボリュームは残り、コンテナ内のファイルは消えます）。
-  - ハッシュのない、以前の Pier で作ったコンテナは作り直しません。一度 `down` してから `up` してください。
-  - `build` のソースだけを変えても設定は変わらないため、作り直しもビルドもしません。
-- **操作ログの量**：`/etc/hosts` の書き込みも操作ログに残るため、サービスの多いプロジェクトでは `up` のたびに記録が増えます。
+- **Name resolution right after startup (without the `pier` domain)**: `/etc/hosts` is written after a container starts, so a program that connects to another service the moment it starts may fail. Enable DNS with `sudo container system dns create pier`.
+- **Services that expect a Docker daemon**: apple/container cannot share UNIX sockets into the VM, so mounts such as `/var/run/docker.sock` are rejected before startup.
+- **Named volume contents**: Unlike Docker, files and ownership from the image are not copied into an empty volume. The volume root contains `lost+found` and is owned by root. For example, set postgres's `PGDATA` to a subdirectory, and for images that run as non-root, fix the volume's ownership.
+- **Sharing named volumes**: In apple/container a named volume can be attached to only one container at a time, so configurations that share one across services are rejected before startup.
+- **Configuration changes**: `up` stores a hash of each container's configuration in a label and recreates only the services whose configuration changed (named volumes are kept; files inside the container are lost).
+  - Containers created by an older Pier have no hash and are not recreated. Run `down` once and then `up`.
+  - Changing only the source of a `build` service does not change the configuration, so it is neither rebuilt nor recreated.
+- **Activity log volume**: Writes to `/etc/hosts` are also logged, so projects with many services add entries on every `up`.
+
+## License
+
+[MIT](LICENSE)
