@@ -214,7 +214,9 @@ struct DashboardModelTests {
         try await runtime.create(ContainerSpec(id: "shop-api", image: "api", labels: [
             ComposeLabel.project: "shop", ComposeLabel.service: "api", ComposeLabel.restart: "unless-stopped",
         ]))
-        let model = DashboardModel(runtime: runtime, activityLog: MemoryLog(), now: StepClock().now)
+        let log = MemoryLog()
+        await log.append(ActivityEvent(actor: .cli, action: .start, target: "shop-api"))
+        let model = DashboardModel(runtime: runtime, activityLog: log, now: StepClock().now)
 
         await model.refresh()
 

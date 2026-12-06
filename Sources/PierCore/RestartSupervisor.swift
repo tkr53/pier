@@ -16,6 +16,8 @@ public actor RestartSupervisor {
     private let now: @Sendable () -> Date
     private var attempts: [String: Int] = [:]
     private var lastRestartAt: [String: Date] = [:]
+    /// このアプリが動いているのを見たコンテナ。操作ログは上限で古い記録が消えるため、記録がなくても止まったと分かるものに使う。
+    private var observedRunning: Set<String> = []
 
     public init(runtime: any ContainerRuntime, activityLog: any ActivityLog, now: @escaping @Sendable () -> Date = Date.init) {
         self.runtime = runtime
@@ -28,19 +30,22 @@ public actor RestartSupervisor {
     public func restartExited() async throws -> [String] {
         let currentTime = now()
         let containers = try await runtime.list().filter { policy(of: $0) != nil }
-        resetStableContainers(containers.filter { $0.status == .running }, at: currentTime)
+        let running = containers.filter { $0.status == .running }
+        observedRunning.formUnion(running.map(\.id))
+        resetStableContainers(running, at: currentTime)
 
         let stopped = containers.filter { $0.status == .stopped }
         guard !stopped.isEmpty else { return [] }
-        let manuallyStopped = try await manuallyStoppedIDs()
+        let latestActions = try await latestLifecycleActions()
 
         var restarted: [String] = []
         var firstError: (any Error)?
-        for container in stopped where shouldRestart(container, manuallyStopped: manuallyStopped, at: currentTime) {
+        for container in stopped where isUnexpectedlyStopped(container.id, latestActions: latestActions) && shouldRestart(container, at: currentTime) {
+            // 起動に失敗し続けるコンテナも回数と待ち時間で抑えるよう、試す前に数える
+            attempts[container.id, default: 0] += 1
+            lastRestartAt[container.id] = currentTime
             do {
                 try await runtime.start(id: container.id)
-                attempts[container.id, default: 0] += 1
-                lastRestartAt[container.id] = currentTime
                 restarted.append(container.id)
             } catch {
                 firstError = firstError ?? error
@@ -64,8 +69,17 @@ public actor RestartSupervisor {
         }
     }
 
-    private func shouldRestart(_ container: ContainerSummary, manuallyStopped: Set<String>, at currentTime: Date) -> Bool {
-        guard let policy = policy(of: container), !manuallyStopped.contains(container.id) else { return false }
+    /// 最後の記録が停止なら Pier から止めたもの。記録がなく動いているところも見ていなければ、履歴を確かめられないので起動しない。
+    private func isUnexpectedlyStopped(_ id: String, latestActions: [String: ActivityAction]) -> Bool {
+        switch latestActions[id] {
+        case .stop: false
+        case .some: true
+        case nil: observedRunning.contains(id)
+        }
+    }
+
+    private func shouldRestart(_ container: ContainerSummary, at currentTime: Date) -> Bool {
+        guard let policy = policy(of: container) else { return false }
         let attemptCount = attempts[container.id, default: 0]
         if case .onFailure(let maxRetries?) = policy, attemptCount >= maxRetries { return false }
         guard let last = lastRestartAt[container.id] else { return true }
@@ -73,13 +87,12 @@ public actor RestartSupervisor {
         return currentTime.timeIntervalSince(last) >= backoff
     }
 
-    /// 最後の起動・停止の記録が停止なら、Pier（GUI・CLI・MCP）から止めたものとみなす。
-    private func manuallyStoppedIDs() async throws -> Set<String> {
+    private func latestLifecycleActions() async throws -> [String: ActivityAction] {
         var latestAction: [String: ActivityAction] = [:]
         for event in try await activityLog.recent(limit: Self.activityWindow) where Self.lifecycleActions.contains(event.action) && event.isSuccess {
             latestAction[event.target] = event.action
         }
-        return Set(latestAction.filter { $0.value == .stop }.keys)
+        return latestAction
     }
 
     private func refreshHosts(for restarted: [ContainerSummary], firstError: inout (any Error)?) async {
