@@ -27,7 +27,7 @@ struct ContainerDetailView: View {
             .navigationTitle(container.id)
             .task(id: containerID) { await reloadLogs() }
         } else {
-            ContentUnavailableView("コンテナが見つかりません", systemImage: "shippingbox", description: Text("削除された可能性があります"))
+            ContentUnavailableView("Container not found", systemImage: "shippingbox", description: Text("It may have been deleted."))
         }
     }
 
@@ -40,16 +40,16 @@ struct ContainerDetailView: View {
                 }
                 Text(container.image).font(.callout.monospaced()).textSelection(.enabled)
                 if let service = container.labels[ComposeLabel.service] {
-                    Text("サービス: \(service)").font(.caption).foregroundStyle(.secondary)
+                    Text("Service: \(service)").font(.caption).foregroundStyle(.secondary)
                 }
                 if container.labels[SandboxLabel.sandbox] == "true" {
                     let isNetworkEnabled = container.labels[SandboxLabel.networkEnabled] == "true"
-                    Label(isNetworkEnabled ? "ネットワーク有効" : "ネットワーク遮断",
+                    Label(isNetworkEnabled ? LocalizedStringKey("Network enabled") : LocalizedStringKey("Network blocked"),
                           systemImage: isNetworkEnabled ? "network" : "network.slash")
                         .font(.caption).foregroundStyle(isNetworkEnabled ? .orange : .secondary)
                     if let expiresAt = SandboxInfo(container).expiresAt {
                         Label {
-                            Text("自動削除まで ") + Text(expiresAt, style: .relative)
+                            Text("Auto-delete in ") + Text(expiresAt, style: .relative)
                         } icon: {
                             Image(systemName: "timer")
                         }
@@ -63,27 +63,27 @@ struct ContainerDetailView: View {
                     ProgressView().controlSize(.small)
                 }
                 if container.status == .running {
-                    Button("停止", systemImage: "stop.fill") { Task { await model.stop(id: containerID) } }
+                    Button("Stop", systemImage: "stop.fill") { Task { await model.stop(id: containerID) } }
                 } else {
-                    Button("起動", systemImage: "play.fill") { Task { await model.start(id: containerID) } }
+                    Button("Start", systemImage: "play.fill") { Task { await model.start(id: containerID) } }
                 }
-                Button("削除", systemImage: "trash", role: .destructive) { isConfirmingDelete = true }
+                Button("Delete", systemImage: "trash", role: .destructive) { isConfirmingDelete = true }
                     .disabled(container.status == .running)
-                    .help(container.status == .running ? "停止してから削除してください" : "")
+                    .help(container.status == .running ? LocalizedStringKey("Stop the container before deleting it") : "")
             }
             .disabled(model.isPending(id: containerID))
         }
-        .confirmationDialog("\(containerID) を削除しますか？", isPresented: $isConfirmingDelete) {
-            Button("削除", role: .destructive) { Task { await model.delete(id: containerID) } }
+        .confirmationDialog("Delete \(containerID)?", isPresented: $isConfirmingDelete) {
+            Button("Delete", role: .destructive) { Task { await model.delete(id: containerID) } }
         } message: {
-            Text("コンテナは元に戻せません。")
+            Text("This cannot be undone.")
         }
     }
 
     private var logsSection: some View {
         GroupBox {
             ScrollView([.vertical, .horizontal]) {
-                Text(logLines.isEmpty ? "（ログなし）" : logLines.joined(separator: "\n"))
+                Text(logLines.isEmpty ? String(localized: "(no logs)") : logLines.joined(separator: "\n"))
                     .font(.caption.monospaced())
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -91,9 +91,9 @@ struct ContainerDetailView: View {
             .frame(minHeight: 160, maxHeight: 320)
         } label: {
             HStack {
-                Text("ログ（末尾 \(Self.logTailLines) 行）")
+                Text("Logs (last \(Self.logTailLines) lines)")
                 Spacer()
-                Button("再読み込み", systemImage: "arrow.clockwise") { Task { await reloadLogs() } }
+                Button("Reload", systemImage: "arrow.clockwise") { Task { await reloadLogs() } }
                     .labelStyle(.iconOnly)
             }
         }
@@ -111,20 +111,20 @@ struct MetricsCharts: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            GroupBox("CPU（コア）") {
+            GroupBox("CPU (cores)") {
                 Chart(points.filter { $0.cpuCores != nil }) { point in
-                    LineMark(x: .value("時刻", point.timestamp), y: .value("CPU", point.cpuCores ?? 0))
+                    LineMark(x: .value("Time", point.timestamp), y: .value("CPU", point.cpuCores ?? 0))
                         .interpolationMethod(.monotone)
                 }
                 .chartYScale(domain: .automatic(includesZero: true))
                 .frame(height: 140)
-                latestValue(points.last?.cpuCores.map { String(format: "%.2f コア", $0) })
+                latestValue(points.last?.cpuCores.map { String(format: String(localized: "%.2f cores"), $0) })
             }
-            GroupBox("メモリ（MiB）") {
+            GroupBox("Memory (MiB)") {
                 Chart(points.filter { $0.memoryBytes != nil }) { point in
-                    AreaMark(x: .value("時刻", point.timestamp), y: .value("メモリ", mebibytes(point.memoryBytes)))
+                    AreaMark(x: .value("Time", point.timestamp), y: .value("Memory", mebibytes(point.memoryBytes)))
                         .foregroundStyle(.teal.opacity(0.35))
-                    LineMark(x: .value("時刻", point.timestamp), y: .value("メモリ", mebibytes(point.memoryBytes)))
+                    LineMark(x: .value("Time", point.timestamp), y: .value("Memory", mebibytes(point.memoryBytes)))
                         .foregroundStyle(.teal)
                 }
                 .frame(height: 140)
@@ -138,7 +138,7 @@ struct MetricsCharts: View {
     }
 
     private func latestValue(_ text: String?) -> some View {
-        Text(text ?? "計測中…").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+        Text(text ?? String(localized: "Measuring…")).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, alignment: .trailing)
     }
 }

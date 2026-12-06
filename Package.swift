@@ -3,6 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "Pier",
+    defaultLocalization: "en",
     platforms: [.macOS("26")],
     products: [
         .library(name: "ComposeKit", targets: ["ComposeKit"]),
@@ -28,9 +29,10 @@ let package = Package(
             name: "PierApp",
             dependencies: ["PierCore", "PierDashboard", "RuntimeKit", "RuntimeXPC"]
         ),
+        .target(name: "PierLocalization", resources: [.process("Localizable.xcstrings")]),
         .target(
             name: "ComposeKit",
-            dependencies: [.product(name: "Yams", package: "Yams")]
+            dependencies: ["PierLocalization", .product(name: "Yams", package: "Yams")]
         ),
         .target(name: "RuntimeKit"),
         .target(name: "PierCore", dependencies: ["ComposeKit", "RuntimeKit"]),
@@ -54,17 +56,22 @@ let package = Package(
                 .product(name: "MCP", package: "swift-sdk"),
             ]
         ),
-        .target(name: "PierDashboard", dependencies: ["PierCore", "RuntimeKit"]),
+        .target(name: "PierDashboard", dependencies: ["PierCore", "PierLocalization", "RuntimeKit"]),
         .executableTarget(
             name: "pier",
             dependencies: [
                 "ComposeKit",
                 "PierCore",
+                "PierLocalization",
                 "PierMCP",
                 "RuntimeXPC",
                 .product(name: "ArgumentParser", package: "swift-argument-parser"),
                 .product(name: "MCP", package: "swift-sdk"),
             ]
+        ),
+        .testTarget(
+            name: "PierLocalizationTests",
+            dependencies: ["PierLocalization"]
         ),
         .testTarget(
             name: "ComposeKitTests",

@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import PierCore
+import PierLocalization
 import RuntimeKit
 
 /// 画面の状態をまとめて持つ。操作の記録は渡されたランタイム（GUI用に包んだもの）に任せ、ここでは関知しない。
@@ -71,7 +72,7 @@ public final class DashboardModel {
             try approvals.markApproverAlive()
             pendingApprovals = try approvals.pendingRequests()
         } catch {
-            lastError = "承認待ちを読み込めませんでした: \(error)"
+            lastError = String(localized: "Could not load pending approvals: \(String(describing: error))", bundle: .pierLocalized)
         }
     }
 
@@ -80,7 +81,7 @@ public final class DashboardModel {
         do {
             try approvals.respond(to: request.id, isApproved: isApproved)
         } catch {
-            lastError = "承認の応答を書き込めませんでした: \(error)"
+            lastError = String(localized: "Could not write the approval response: \(String(describing: error))", bundle: .pierLocalized)
             return
         }
         pendingApprovals.removeAll { $0.id == request.id }

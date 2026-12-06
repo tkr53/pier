@@ -13,25 +13,25 @@ struct OverviewView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 HStack(spacing: 12) {
-                    StatTile(title: "実行中", value: model.groups.runningCount, systemImage: "play.circle")
+                    StatTile(title: "Running", value: model.groups.runningCount, systemImage: "play.circle")
                     StatTile(title: "Compose", value: model.groups.projects.count, systemImage: "square.stack.3d.up")
-                    StatTile(title: "サンドボックス", value: model.groups.sandboxes.count, systemImage: "shippingbox")
-                    StatTile(title: "エージェント操作（1時間）", value: agentActionCount, systemImage: "sparkles")
+                    StatTile(title: "Sandboxes", value: model.groups.sandboxes.count, systemImage: "shippingbox")
+                    StatTile(title: "Agent actions (1 hour)", value: agentActionCount, systemImage: "sparkles")
                 }
-                GroupBox("最近の操作") {
+                GroupBox("Recent activity") {
                     if model.activity.isEmpty {
-                        Text("まだ操作はありません").foregroundStyle(.secondary).frame(maxWidth: .infinity)
+                        Text("No activity yet").foregroundStyle(.secondary).frame(maxWidth: .infinity)
                     } else {
                         VStack(spacing: 6) {
                             ForEach(model.activity.prefix(Self.recentEventCount)) { ActivityRow(event: $0) }
                         }
                     }
                 }
-                Button("すべての操作を見る") { selection = .activity }.buttonStyle(.link)
+                Button("View all activity") { selection = .activity }.buttonStyle(.link)
             }
             .padding(20)
         }
-        .navigationTitle("概要")
+        .navigationTitle("Overview")
     }
 
     private var agentActionCount: Int {
@@ -41,7 +41,7 @@ struct OverviewView: View {
 }
 
 struct StatTile: View {
-    let title: String
+    let title: LocalizedStringKey
     let value: Int
     let systemImage: String
 

@@ -28,6 +28,8 @@ cp -R dist/Pier.app /Applications/
 
 ログイン時に起動するには、Pier の設定画面（⌘,）で「ログイン時に起動」をオンにします。
 
+アプリと CLI は英語と日本語に対応しており、システム設定 › 一般 › 言語と地域 の優先言語に従います（アプリは同じ画面の「アプリケーション」で個別にも設定できます）。MCP のツール説明は常に英語です。`swift run PierApp` はアプリとして起動しないため、英語でしか表示されません。
+
 ## CLI
 
 CLI はアプリ内の `Pier.app/Contents/Helpers/pier` に同梱されています。
@@ -139,6 +141,7 @@ swift run pier compose up     # CLI
 | ターゲット | 役割 |
 |---|---|
 | `ComposeKit` | Compose ファイルの解析と起動順の計算 |
+| `PierLocalization` | アプリと CLI の訳（`Localizable.xcstrings`） |
 | `RuntimeKit` | ランタイムの抽象（`ContainerRuntime`）、テスト用実装、レジストリ制限 |
 | `RuntimeXPC` | apple/container への XPC 実装 |
 | `PierCore` | Compose の実行、サンドボックス、操作ログ |
@@ -147,6 +150,8 @@ swift run pier compose up     # CLI
 | `PierApp` / `pier` | GUI と CLI の入口 |
 
 操作ログやレジストリ制限は `ContainerRuntime` を包むデコレータとして実装し、入口（CLI・MCP・GUI）で組み合わせています。
+
+画面や CLI に出す文字列は、コードに英語で書き、`Sources/PierLocalization/Localizable.xcstrings` に日本語訳を足します（Swift の文字列補間からは `%@`・`%lld` のキーができるため、キーに位置指定は付けません）。アプリは SwiftUI の既定の引き方、CLI とライブラリは `String(localized:bundle: .pierLocalized)` を使います。すべてのキーに訳があり書式指定子が一致することはテストで確かめています。
 
 ## 既知の制限
 

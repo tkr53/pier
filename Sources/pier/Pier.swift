@@ -2,29 +2,30 @@ import ArgumentParser
 import ComposeKit
 import Foundation
 import PierCore
+import PierLocalization
 import RuntimeKit
 import RuntimeXPC
 
 @main
 struct Pier: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
-        abstract: "apple/container 向けの Compose 互換ツール",
+        abstract: String(localized: "A Compose-compatible tool for apple/container", bundle: .pierLocalized),
         subcommands: [Compose.self, MCPServe.self]
     )
 }
 
 struct Compose: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
-        abstract: "compose.yaml に定義したサービスを操作する",
+        abstract: String(localized: "Manage the services defined in compose.yaml", bundle: .pierLocalized),
         subcommands: [Up.self, Down.self, PS.self]
     )
 }
 
 struct ProjectOptions: ParsableArguments {
-    @Option(name: .shortAndLong, help: "Compose ファイルのパス（省略時はカレントディレクトリから探す）")
+    @Option(name: .shortAndLong, help: ArgumentHelp(String(localized: "Path to the Compose file (searched for in the current directory if omitted)", bundle: .pierLocalized)))
     var file: String?
 
-    @Option(name: .shortAndLong, help: "プロジェクト名（省略時は Compose ファイルのあるディレクトリ名）")
+    @Option(name: .shortAndLong, help: ArgumentHelp(String(localized: "Project name (defaults to the name of the directory containing the Compose file)", bundle: .pierLocalized)))
     var projectName: String?
 
     static let defaultFileNames = ["compose.yaml", "compose.yml", "docker-compose.yaml", "docker-compose.yml"]
@@ -36,7 +37,7 @@ struct ProjectOptions: ParsableArguments {
         let currentDirectory = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
         let candidates = Self.defaultFileNames.map { currentDirectory.appendingPathComponent($0) }
         guard let found = candidates.first(where: { FileManager.default.fileExists(atPath: $0.path) }) else {
-            throw ValidationError("Compose ファイルが見つかりません。\(Self.defaultFileNames.joined(separator: " / ")) を置くか -f で指定してください")
+            throw ValidationError(String(localized: "No Compose file found. Add one of \(Self.defaultFileNames.joined(separator: " / ")) or specify it with -f.", bundle: .pierLocalized))
         }
         return found
     }
@@ -45,7 +46,7 @@ struct ProjectOptions: ParsableArguments {
         let raw = try projectName ?? resolveFileURL().deletingLastPathComponent().lastPathComponent
         let normalized = ComposeOrchestrator.normalizeProjectName(raw)
         guard !normalized.isEmpty else {
-            throw ValidationError("プロジェクト名 \"\(raw)\" は使える文字（英数字・_・-）を含みません。-p で指定してください")
+            throw ValidationError(String(localized: "The project name \"\(raw)\" contains no usable characters (letters, digits, _, -). Specify one with -p.", bundle: .pierLocalized))
         }
         return normalized
     }
@@ -69,21 +70,21 @@ struct ProjectOptions: ParsableArguments {
 
 func printEvent(_ event: ComposeEvent) {
     switch event {
-    case .created(let service, let id): print("✚ \(service)  作成  (\(id))")
-    case .recreated(let service, let id): print("↻ \(service)  設定の変更により作り直し  (\(id))")
-    case .started(let service, let id): print("▶ \(service)  起動  (\(id))")
-    case .alreadyRunning(let service, let id): print("• \(service)  実行中のため変更なし  (\(id))")
-    case .stopped(let id): print("■ \(id)  停止")
-    case .deleted(let id): print("✖ \(id)  削除")
-    case .built(let service, let tag): print("⚒ \(service)  ビルド  (\(tag))")
-    case .waitingUntilHealthy(let service): print("… \(service)  正常になるまで待機")
-    case .healthy(let service): print("✔ \(service)  正常")
+    case .created(let service, let id): print("✚ \(service)  " + String(localized: "created", bundle: .pierLocalized) + "  (\(id))")
+    case .recreated(let service, let id): print("↻ \(service)  " + String(localized: "recreated because its configuration changed", bundle: .pierLocalized) + "  (\(id))")
+    case .started(let service, let id): print("▶ \(service)  " + String(localized: "started", bundle: .pierLocalized) + "  (\(id))")
+    case .alreadyRunning(let service, let id): print("• \(service)  " + String(localized: "already running, unchanged", bundle: .pierLocalized) + "  (\(id))")
+    case .stopped(let id): print("■ \(id)  " + String(localized: "stopped", bundle: .pierLocalized))
+    case .deleted(let id): print("✖ \(id)  " + String(localized: "deleted", bundle: .pierLocalized))
+    case .built(let service, let tag): print("⚒ \(service)  " + String(localized: "built", bundle: .pierLocalized) + "  (\(tag))")
+    case .waitingUntilHealthy(let service): print("… \(service)  " + String(localized: "waiting until healthy", bundle: .pierLocalized))
+    case .healthy(let service): print("✔ \(service)  " + String(localized: "healthy", bundle: .pierLocalized))
     }
 }
 
 extension Compose {
     struct Up: AsyncParsableCommand {
-        static let configuration = CommandConfiguration(abstract: "依存順にサービスを作成・起動する")
+        static let configuration = CommandConfiguration(abstract: String(localized: "Create and start services in dependency order", bundle: .pierLocalized))
         @OptionGroup var options: ProjectOptions
 
         func run() async throws {
@@ -96,7 +97,7 @@ extension Compose {
     }
 
     struct Down: AsyncParsableCommand {
-        static let configuration = CommandConfiguration(abstract: "プロジェクトのコンテナを停止・削除する")
+        static let configuration = CommandConfiguration(abstract: String(localized: "Stop and delete the project's containers", bundle: .pierLocalized))
         @OptionGroup var options: ProjectOptions
 
         func run() async throws {
@@ -106,7 +107,7 @@ extension Compose {
     }
 
     struct PS: AsyncParsableCommand {
-        static let configuration = CommandConfiguration(commandName: "ps", abstract: "プロジェクトのコンテナ一覧を表示する")
+        static let configuration = CommandConfiguration(commandName: "ps", abstract: String(localized: "List the project's containers", bundle: .pierLocalized))
         @OptionGroup var options: ProjectOptions
 
         func run() async throws {
@@ -131,19 +132,19 @@ extension ComposeError: CustomStringConvertible {
     public var description: String {
         switch self {
         case .missingImage(let service):
-            "サービス \(service) に image がありません"
+            String(localized: "Service \(service) has no image", bundle: .pierLocalized)
         case .invalidServiceName(let name):
-            "サービス名 \"\(name)\" は使えません（英数字で始まり、英数字・_・.・- だけを含む名前にしてください）"
+            String(localized: "The service name \"\(name)\" is invalid. Use a name that starts with a letter or digit and contains only letters, digits, _, ., and -.", bundle: .pierLocalized)
         case .relativeHostPath(let service, let path):
-            "サービス \(service) のマウント元 \(path) を絶対パスにできませんでした"
+            String(localized: "Could not make the mount source \(path) of service \(service) an absolute path", bundle: .pierLocalized)
         case .buildNotAllowed(let service):
-            "サービス \(service) の build はこの経路では使えません"
+            String(localized: "build is not allowed for service \(service) here", bundle: .pierLocalized)
         case .missingHealthcheck(let service, let dependent):
-            "\(dependent) は \(service) が正常になるのを待ちますが、\(service) に healthcheck がありません"
+            String(localized: "\(dependent) waits for \(service) to become healthy, but \(service) has no healthcheck", bundle: .pierLocalized)
         case .unhealthy(let service):
-            "サービス \(service) が正常になりませんでした。これに依存するサービスは起動していません"
+            String(localized: "Service \(service) did not become healthy. Services that depend on it were not started.", bundle: .pierLocalized)
         case .sharedNamedVolume(let volume, let services):
-            "ボリューム \(volume) を \(services.joined(separator: "・")) が共有しています。apple/container の名前付きボリュームは同時に1つのコンテナにしか接続できないため、サービスごとに分けてください"
+            String(localized: "Volume \(volume) is shared by \(services.joined(separator: ", ")). In apple/container a named volume can be attached to only one container at a time, so give each service its own volume.", bundle: .pierLocalized)
         }
     }
 }

@@ -15,7 +15,7 @@ struct MenuBarView: View {
                 ForEach(model.pendingApprovals) { ApprovalRow(request: $0) }
                 Divider()
             }
-            Text("実行中 \(model.groups.runningCount) 件").font(.headline)
+            Text("\(model.groups.runningCount) running").font(.headline)
             let running = model.groups.all.filter { $0.status == .running }
             ForEach(running, id: \.id) { container in
                 HStack {
@@ -28,21 +28,21 @@ struct MenuBarView: View {
                 }
             }
             Divider()
-            Text("エージェントの最近の操作").font(.subheadline.weight(.semibold))
+            Text("Recent agent activity").font(.subheadline.weight(.semibold))
             let agentEvents = model.activity.filter { $0.actor == .mcp }.prefix(Self.recentAgentEventCount)
             if agentEvents.isEmpty {
-                Text("なし").foregroundStyle(.secondary)
+                Text("None").foregroundStyle(.secondary)
             } else {
                 ForEach(agentEvents) { ActivityRow(event: $0) }
             }
             Divider()
             HStack {
-                Button("Pier を開く") {
+                Button("Open Pier") {
                     openWindow(id: WindowID.main)
                     NSApplication.shared.activate()
                 }
                 Spacer()
-                Button("終了") { NSApplication.shared.terminate(nil) }
+                Button("Quit") { NSApplication.shared.terminate(nil) }
             }
         }
         .padding(12)

@@ -18,6 +18,9 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Helpers" "$APP/Contents/Resources"
 cp "$BIN/PierApp" "$APP/Contents/MacOS/Pier"
 cp "$BIN/pier" "$APP/Contents/Helpers/pier"
+# 訳のバンドルは CLI とライブラリが Contents/Resources から引く。画面の訳は SwiftUI が既定でメインバンドルから引くため、.lproj も直下に置く
+cp -R "$BIN/Pier_PierLocalization.bundle" "$APP/Contents/Resources/"
+cp -R "$BIN/Pier_PierLocalization.bundle/Contents/Resources/"*.lproj "$APP/Contents/Resources/"
 sed -e "s/__VERSION__/$VERSION/" -e "s/__BUILD__/$BUILD_NUMBER/" Packaging/Info.plist > "$APP/Contents/Info.plist"
 plutil -lint "$APP/Contents/Info.plist" > /dev/null
 

@@ -28,6 +28,8 @@ This assembles the app in `dist/Pier.app` and signs it ad hoc. Distributing it t
 
 To launch at login, turn on "Launch at login" in Pier's settings (⌘,).
 
+The app and CLI are available in English and Japanese, following the language order in System Settings › General › Language & Region (the app can also be set individually under Applications there). MCP tool descriptions are always in English. `swift run PierApp` shows the app in English only, because it does not run as an app bundle.
+
 ## CLI
 
 The CLI ships inside the app at `Pier.app/Contents/Helpers/pier`.
@@ -139,6 +141,7 @@ swift run pier compose up     # CLI
 | Target | Role |
 |---|---|
 | `ComposeKit` | Parsing Compose files and computing start order |
+| `PierLocalization` | Translations for the app and CLI (`Localizable.xcstrings`) |
 | `RuntimeKit` | Runtime abstraction (`ContainerRuntime`), a test implementation, registry restrictions |
 | `RuntimeXPC` | XPC implementation for apple/container |
 | `PierCore` | Running Compose, sandboxes, the activity log |
@@ -147,6 +150,8 @@ swift run pier compose up     # CLI
 | `PierApp` / `pier` | GUI and CLI entry points |
 
 The activity log and registry restrictions are decorators wrapping `ContainerRuntime`, composed at each entry point (CLI, MCP, GUI).
+
+To add a user-facing string, write it in English in the code and add a Japanese translation to `Sources/PierLocalization/Localizable.xcstrings` (keys have no positional specifiers, since Swift's string interpolation produces `%@` and `%lld`). The app uses SwiftUI's default lookup; the CLI and libraries use `String(localized:bundle: .pierLocalized)`. A test checks that every key has a translation with matching format specifiers.
 
 ## Known limitations
 

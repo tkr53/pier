@@ -1,4 +1,5 @@
 import Foundation
+import PierLocalization
 
 /// Compose 仕様の `${VAR}`・`${VAR:-default}` などの展開。
 public enum ComposeInterpolation {
@@ -23,7 +24,7 @@ public enum ComposeInterpolation {
             } else if text[next] == "{" {
                 let bodyStart = text.index(after: next)
                 guard let close = text[bodyStart...].firstIndex(of: "}") else {
-                    throw Failure(description: "\"\(text)\" に閉じ括弧のない ${ があります")
+                    throw Failure(description: String(localized: "\"\(text)\" has a ${ without a closing brace", bundle: .pierLocalized))
                 }
                 result += try resolveBraced(String(text[bodyStart..<close]), environment: environment)
                 index = text.index(after: close)
@@ -43,7 +44,7 @@ public enum ComposeInterpolation {
         let nameEnd = body.firstIndex { !isNameCharacter($0) } ?? body.endIndex
         let name = String(body[..<nameEnd])
         guard let first = name.first, isNameStart(first) else {
-            throw Failure(description: "\"${\(body)}\" の変数名が不正です")
+            throw Failure(description: String(localized: "\"${\(body)}\" has an invalid variable name", bundle: .pierLocalized))
         }
         let value = environment[name]
         let rest = body[nameEnd...]
@@ -52,7 +53,7 @@ public enum ComposeInterpolation {
         let checksEmpty = rest.hasPrefix(":")
         let operation = checksEmpty ? rest.dropFirst() : rest
         guard let symbol = operation.first, "-+?".contains(symbol) else {
-            throw Failure(description: "\"${\(body)}\" の書式が不正です")
+            throw Failure(description: String(localized: "\"${\(body)}\" has an invalid format", bundle: .pierLocalized))
         }
         let argument = String(operation.dropFirst())
         // ":" 付きは空文字も未設定と同じに扱うのが Compose 仕様
@@ -61,7 +62,7 @@ public enum ComposeInterpolation {
         case "-": return hasValue ? (value ?? "") : argument
         case "+": return hasValue ? argument : ""
         default:
-            guard hasValue else { throw Failure(description: "環境変数 \(name) が必要です: \(argument)") }
+            guard hasValue else { throw Failure(description: String(localized: "Environment variable \(name) is required: \(argument)", bundle: .pierLocalized)) }
             return value ?? ""
         }
     }
