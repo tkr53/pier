@@ -157,7 +157,10 @@ To add a user-facing string, write it in English in the code and add a Japanese 
 ## Known limitations
 
 - **Name resolution right after startup (without the `pier` domain)**: `/etc/hosts` is written after a container starts, so a program that connects to another service the moment it starts may fail. Enable DNS with `sudo container system dns create pier`.
-- **Services that expect a Docker daemon**: apple/container cannot share UNIX sockets into the VM, so mounts such as `/var/run/docker.sock` are rejected before startup.
+- **Services that expect a Docker daemon**: A UNIX socket mount such as `/var/run/docker.sock` is forwarded into the container (Pier resolves symbolic links first, because apple/container only forwards a socket given by its real path). The socket belongs to the host's Docker (for example Docker Desktop), so:
+  - Docker must be running on the Mac.
+  - Containers the service starts (LocalStack Lambda, Testcontainers, and so on) run in Docker, not in apple/container, and Docker discovery (such as promtail's) sees Docker's containers, not Pier's.
+  - The service gets root-equivalent control of Docker. MCP still rejects all host path mounts, sockets included.
 - **Named volume contents**: Unlike Docker, files and ownership from the image are not copied into an empty volume. The volume root contains `lost+found` and is owned by root. For example, set postgres's `PGDATA` to a subdirectory, and for images that run as non-root, fix the volume's ownership.
 - **Sharing named volumes**: In apple/container a named volume can be attached to only one container at a time, so configurations that share one across services are rejected before startup.
 - **Configuration changes**: `up` stores a hash of each container's configuration in a label and recreates only the services whose configuration changed (named volumes are kept; files inside the container are lost).

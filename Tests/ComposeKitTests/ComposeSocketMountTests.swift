@@ -37,21 +37,44 @@ struct ComposeSocketMountTests {
         #expect(!HostPath.isUnixSocket(directory + "/missing"))
     }
 
-    @Test("ソケットをマウントするサービスがあれば、起動前にサービスとパスを示してエラーにする")
-    func rejectsSocketMounts() throws {
+    @Test("ソケットのマウント元だけを実体のパスに置き換え、読み取り専用やマウント先、ほかのボリュームは変えない")
+    func resolvesSocketMountsToRealPath() throws {
         let project = try ComposeParser.parse("""
             services:
               promtail:
                 image: grafana/promtail
-                volumes: ["/var/run/docker.sock:/var/run/docker.sock:ro", "./config:/etc/promtail:ro"]
-              web:
-                image: nginx
-                volumes: ["./html:/usr/share/nginx/html"]
+                volumes: ["/var/run/docker.sock:/var/run/docker.sock:ro", "./config:/etc/promtail:ro", "data:/data"]
             """).resolvingHostPaths(relativeTo: URL(fileURLWithPath: "/work"))
 
-        #expect(throws: UnsupportedSocketMount(service: "promtail", path: "/var/run/docker.sock")) {
-            try project.validateNoSocketMounts(isSocket: { $0 == "/var/run/docker.sock" })
-        }
-        #expect(throws: Never.self) { try project.validateNoSocketMounts(isSocket: { _ in false }) }
+        let resolved = project.resolvingSocketMounts(
+            isSocket: { $0 == "/var/run/docker.sock" },
+            realPath: { $0 == "/var/run/docker.sock" ? "/Users/me/.docker/run/docker.sock" : "/unexpected" }
+        )
+
+        let volumes = try #require(resolved.services["promtail"]?.volumes)
+        #expect(volumes.map(\.source) == [.hostPath("/Users/me/.docker/run/docker.sock"), .hostPath("/work/config"), .named("data")])
+        #expect(volumes.map(\.target) == ["/var/run/docker.sock", "/etc/promtail", "/data"])
+        #expect(volumes.map(\.isReadOnly) == [true, true, false])
+    }
+
+    @Test("既定では実際のファイルシステムでシンボリックリンクをたどる")
+    func resolvesRealSymlink() throws {
+        let directory = "/tmp/pier-sock-\(UUID().uuidString.prefix(8))"
+        try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(atPath: directory) }
+        let descriptor = try makeSocket(at: directory + "/real.sock")
+        defer { close(descriptor) }
+        try FileManager.default.createSymbolicLink(atPath: directory + "/link.sock", withDestinationPath: directory + "/real.sock")
+        let project = try ComposeParser.parse("""
+            services:
+              agent:
+                image: docker
+                volumes: ["\(directory)/link.sock:/var/run/docker.sock"]
+            """)
+
+        let source = project.resolvingSocketMounts().services["agent"]?.volumes.first?.source
+
+        // macOS の /tmp 自体も /private/tmp へのリンクなので、途中のリンクも解決される
+        #expect(source == .hostPath("/private" + directory + "/real.sock"))
     }
 }

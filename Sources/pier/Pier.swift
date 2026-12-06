@@ -56,6 +56,7 @@ struct ProjectOptions: ParsableArguments {
         let directory = fileURL.deletingLastPathComponent()
         return try ComposeParser.parse(String(contentsOf: fileURL, encoding: .utf8), environment: Self.interpolationEnvironment(directory: directory))
             .resolvingHostPaths(relativeTo: directory)
+            .resolvingSocketMounts()
     }
 
     /// Compose と同じく、シェルの環境変数を .env より優先する。
@@ -91,7 +92,6 @@ extension Compose {
             let projectName = try options.resolveProjectName()
             let orchestrator = ComposeOrchestrator(runtime: makeCLIRuntime(), builder: ContainerCLIImageBuilder())
             let project = try options.loadProject()
-            try project.validateNoSocketMounts()
             try await orchestrator.up(project, projectName: projectName) { printEvent($0) }
         }
     }
