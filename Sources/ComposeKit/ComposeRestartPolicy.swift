@@ -8,7 +8,7 @@ public enum ComposeRestartPolicy: Sendable, Equatable {
 
     public struct InvalidPolicy: Error, CustomStringConvertible, Equatable {
         public let value: String
-        public var description: String { "restart の値 \"\(value)\" は使えません（no / always / unless-stopped / on-failure[:回数]）" }
+        public var description: String { String(localized: "Invalid restart value \"\(value)\" (use no, always, unless-stopped, or on-failure[:count])", bundle: .pierLocalized) }
     }
 
     public init(parsing raw: String) throws {

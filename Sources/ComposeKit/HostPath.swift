@@ -1,4 +1,6 @@
 import Darwin
+import Foundation
+import PierLocalization
 
 public enum HostPath {
     /// stat はシンボリックリンクをたどるので、/var/run/docker.sock のようなリンク経由のソケットも見分けられる。
@@ -14,7 +16,7 @@ public struct UnsupportedSocketMount: Error, Equatable, CustomStringConvertible 
     public let path: String
 
     public var description: String {
-        "サービス \(service) が UNIX ソケット \(path) をマウントしようとしています。apple/container はソケットを VM の中へ共有できないため、このボリュームを外してください（Docker デーモンへの接続を前提にしたサービスは動きません）"
+        String(localized: "Service \(service) mounts the UNIX socket \(path). apple/container cannot share sockets into the VM, so remove this volume (services that expect a Docker daemon will not work).", bundle: .pierLocalized)
     }
 }
 

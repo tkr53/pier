@@ -3,13 +3,14 @@ import MCP
 import PierMCP
 import Foundation
 import PierCore
+import PierLocalization
 import RuntimeKit
 import RuntimeXPC
 
 struct MCPServe: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "mcp",
-        abstract: "AI エージェント向けの MCP サーバーを stdio で起動する"
+        abstract: String(localized: "Run the MCP server for AI agents over stdio", bundle: .pierLocalized)
     )
 
     func run() async throws {

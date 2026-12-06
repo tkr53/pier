@@ -1,6 +1,7 @@
 import Foundation
 import ComposeKit
 import PierCore
+import PierLocalization
 
 /// apple/container のビルドは BuildKit のビルダーコンテナと gRPC で話すため XPC の API がなく、公式 CLI に任せる。
 struct ContainerCLIImageBuilder: ImageBuilder {
@@ -9,11 +10,11 @@ struct ContainerCLIImageBuilder: ImageBuilder {
     struct BuildFailed: Error, CustomStringConvertible {
         let tag: String
         let exitCode: Int32
-        var description: String { "\(tag) のビルドに失敗しました（container build の終了コード \(exitCode)）" }
+        var description: String { String(localized: "Failed to build \(tag) (container build exited with code \(Int(exitCode)))", bundle: .pierLocalized) }
     }
 
     struct ContainerCLINotFound: Error, CustomStringConvertible {
-        var description: String { "container コマンドが見つかりません。apple/container をインストールしてください" }
+        var description: String { String(localized: "The container command was not found. Install apple/container.", bundle: .pierLocalized) }
     }
 
     func build(_ build: ComposeBuild, tag: String) async throws {

@@ -9,19 +9,19 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
-            Section("起動") {
-                Toggle("ログイン時に起動", isOn: $isLaunchAtLoginEnabled)
+            Section("Startup") {
+                Toggle("Launch at login", isOn: $isLaunchAtLoginEnabled)
                     .disabled(!isRunningFromBundle)
                     .onChange(of: isLaunchAtLoginEnabled) { _, isEnabled in updateLoginItem(isEnabled) }
                 if !isRunningFromBundle {
-                    Text(".app として起動したときだけ設定できます").font(.caption).foregroundStyle(.secondary)
+                    Text("Available only when Pier runs as an .app").font(.caption).foregroundStyle(.secondary)
                 }
                 if let loginItemError {
                     Text(loginItemError).font(.caption).foregroundStyle(.red)
                 }
             }
-            Section("AI エージェント") {
-                LabeledContent("MCP の登録コマンド") {
+            Section("AI agents") {
+                LabeledContent("MCP registration command") {
                     Text(mcpCommand).font(.caption.monospaced()).textSelection(.enabled)
                 }
             }
@@ -53,10 +53,10 @@ struct SettingsView: View {
                 try SMAppService.mainApp.unregister()
             }
             loginItemError = SMAppService.mainApp.status == .requiresApproval
-                ? "システム設定 › 一般 › ログイン項目 で Pier を許可してください"
+                ? String(localized: "Allow Pier in System Settings › General › Login Items")
                 : nil
         } catch {
-            loginItemError = "ログイン項目を変更できませんでした: \(error.localizedDescription)"
+            loginItemError = String(localized: "Could not change the login item: \(error.localizedDescription)")
             isLaunchAtLoginEnabled = SMAppService.mainApp.status != .notRegistered
         }
     }

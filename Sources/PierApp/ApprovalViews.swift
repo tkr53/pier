@@ -26,20 +26,20 @@ struct ApprovalRow: View {
         HStack(alignment: .center, spacing: 10) {
             Image(systemName: "exclamationmark.shield.fill").foregroundStyle(.orange).font(.title3)
             VStack(alignment: .leading, spacing: 2) {
-                Text("エージェントが承認を求めています：\(description)").font(.callout.weight(.semibold))
+                Text("An agent is asking for approval: \(description)").font(.callout.weight(.semibold))
                 Text(request.detail).font(.caption.monospaced()).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
             }
             Spacer(minLength: 8)
-            Button("拒否", role: .cancel) { Task { await model.respond(to: request, isApproved: false) } }
-            Button("許可") { Task { await model.respond(to: request, isApproved: true) } }
+            Button("Deny", role: .cancel) { Task { await model.respond(to: request, isApproved: false) } }
+            Button("Allow") { Task { await model.respond(to: request, isApproved: true) } }
                 .buttonStyle(.borderedProminent)
         }
     }
 
     private var description: String {
         switch request.kind {
-        case .networkSandbox: "ネットワーク有効のサンドボックスを作成"
-        case .readUnmanagedLogs: "Pier 管理外のコンテナのログを読む"
+        case .networkSandbox: String(localized: "Create a sandbox with network access")
+        case .readUnmanagedLogs: String(localized: "Read logs of a container not managed by Pier")
         }
     }
 }

@@ -16,17 +16,17 @@ struct ContentView: View {
         NavigationSplitView {
             List(selection: $selection) {
                 Section {
-                    Label("概要", systemImage: "gauge.with.dots.needle.33percent").tag(SidebarItem.overview)
-                    Label("操作ログ", systemImage: "list.bullet.rectangle").tag(SidebarItem.activity)
+                    Label("Overview", systemImage: "gauge.with.dots.needle.33percent").tag(SidebarItem.overview)
+                    Label("Activity", systemImage: "list.bullet.rectangle").tag(SidebarItem.activity)
                 }
                 ForEach(model.groups.projects) { project in
                     Section("Compose: \(project.name)") { containerRows(project.containers) }
                 }
                 if !model.groups.sandboxes.isEmpty {
-                    Section("サンドボックス") { containerRows(model.groups.sandboxes) }
+                    Section("Sandboxes") { containerRows(model.groups.sandboxes) }
                 }
                 if !model.groups.others.isEmpty {
-                    Section("その他") { containerRows(model.groups.others) }
+                    Section("Other") { containerRows(model.groups.others) }
                 }
             }
             .navigationSplitViewColumnWidth(min: 220, ideal: 250)
