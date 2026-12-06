@@ -90,4 +90,22 @@ struct ComposeHostsTests {
         #expect(contents.contains("127.0.0.1 localhost"))
         #expect(contents.contains(" collector"))
     }
+
+    @Test("各サービスにプロジェクトごとの DNS の別名と検索ドメインを付け、DNS に使えない名前には付けない")
+    func assignsDNSAliases() async throws {
+        let runtime = InMemoryContainerRuntime()
+        let project = ComposeProject(services: [
+            "db": ComposeService(image: "postgres"),
+            "my_worker": ComposeService(image: "alpine"),
+        ])
+
+        try await ComposeOrchestrator(runtime: runtime).up(project, projectName: "shop")
+
+        let database = try #require(await runtime.spec(for: "shop-db"))
+        #expect(database.networkAliases == ["db.shop.pier"])
+        #expect(database.dnsSearchDomains == ["shop.pier"])
+        let worker = try #require(await runtime.spec(for: "shop-my_worker"))
+        #expect(worker.networkAliases.isEmpty)
+        #expect(worker.dnsSearchDomains == ["shop.pier"])
+    }
 }

@@ -99,6 +99,10 @@ public struct ContainerSpec: Sendable, Equatable {
     public var arguments: [String]
     public var isNetworkEnabled: Bool
     public var volumes: [VolumeMount]
+    /// 既定ネットワーク上の DNS 名（完全修飾）。apple/container のコンテナ用 DNS が解決する。
+    public var networkAliases: [String] = []
+    /// resolv.conf の search。短いサービス名を networkAliases で引けるようにする。
+    public var dnsSearchDomains: [String] = []
 
     public init(
         id: String,

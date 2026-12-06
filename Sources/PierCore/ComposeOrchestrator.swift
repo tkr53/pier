@@ -285,7 +285,7 @@ public struct ComposeOrchestrator: Sendable {
         if !service.dependsOn.isEmpty {
             labels[ComposeLabel.dependsOn] = service.dependsOn.sorted().joined(separator: ",")
         }
-        return ContainerSpec(
+        var spec = ContainerSpec(
             id: Self.containerID(projectName: projectName, service: serviceName),
             image: service.image ?? Self.defaultImageTag(projectName: projectName, service: serviceName),
             ports: service.ports,
@@ -294,6 +294,24 @@ public struct ComposeOrchestrator: Sendable {
             arguments: service.command ?? [],
             volumes: try service.volumes.map { try makeMount($0, serviceName: serviceName, projectName: projectName) }
         )
+        // /etc/hosts は起動後にしか書けず、起動直後に接続するプログラムが名前を引けない。
+        // DNS の別名なら起動の瞬間から引け、再起動で IP が変わっても追従する（`container system dns create pier` が必要）
+        if Self.isDNSLabel(projectName) {
+            let domain = "\(projectName).\(Self.dnsDomain)"
+            spec.dnsSearchDomains = [domain]
+            if Self.isDNSLabel(serviceName.lowercased()) {
+                spec.networkAliases = ["\(serviceName.lowercased()).\(domain)"]
+            }
+        }
+        return spec
+    }
+
+    static let dnsDomain = "pier"
+    private static let maxDNSLabelLength = 63
+
+    private static func isDNSLabel(_ name: String) -> Bool {
+        guard !name.isEmpty, name.count <= maxDNSLabelLength, name.first != "-", name.last != "-" else { return false }
+        return name.allSatisfy { $0.isASCII && ($0.isLowercase || $0.isNumber || $0 == "-") }
     }
 
     private func makeMount(_ volume: ComposeVolume, serviceName: String, projectName: String) throws -> VolumeMount {
