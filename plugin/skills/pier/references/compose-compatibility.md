@@ -1,0 +1,30 @@
+# Running existing compose files on Pier
+
+Pier reads standard compose files, but apple/container is not Docker. Check a file against this list before `compose_up`. When it hits one of these, change a **copy** of the file (for example `compose.pier.yaml`) unless the user asks you to edit theirs, and tell them what you changed and why.
+
+## Supported keys
+
+`image`, `build` (`context`, `dockerfile`, `target`; CLI only), `ports`, `environment`, `command` (list or string), `depends_on` (`service_started`, `service_healthy`), `healthcheck` (`test`, `interval`, `timeout`, `retries`, `start_period`), `volumes` (host paths on the CLI only, named, anonymous; short and long syntax), `restart` (`no`, `always`, `unless-stopped`, `on-failure[:count]`).
+
+Not supported: `networks` (ignored; every service joins the built-in `default` network), `service_completed_successfully`. Other keys are ignored, so a service that depends on one (for example `user`, `networks` aliases, or `extra_hosts`) may start but behave differently.
+
+## Known failures and fixes
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| Error before startup about a UNIX socket mount, e.g. `/var/run/docker.sock` | Pier rejects socket mounts. Services that drive a Docker daemon (promtail Docker discovery, Testcontainers, LocalStack Lambda) cannot work this way. | Remove the mount. If the service is optional for the task, drop it and say so. |
+| postgres exits with `directory "/var/lib/postgresql/data" exists but is not empty` | A new named volume is not empty: its root holds `lost+found`. | Set `PGDATA` to a subdirectory, e.g. `PGDATA: /var/lib/postgresql/data/pgdata`. |
+| Non-root image (Grafana, Prometheus, Loki, …) fails with permission denied on its data directory | A named volume is owned by root, and the image's files are not copied into it as Docker does. | Remove the volume if the data need not persist. Otherwise tell the user; the volume's ownership has to be fixed (Pier has no `user` support to work around it). |
+| Error before startup that a named volume is shared by several services | apple/container attaches a named volume to one container at a time. | Give each service its own volume, or drop the volume from all but one. |
+| A service cannot connect to another one right at startup, then works later | The `pier` DNS domain is not registered, so names come only from `/etc/hosts`, which Pier writes after the container starts. | Ask the user to run `sudo container system dns create pier` once. As a stopgap, rely on the service's own retry or a `depends_on` with `service_healthy`. |
+| Port already allocated | Another runtime (often Docker Desktop) already uses that host port. | Change the host side of the mapping (e.g. `"14566:4566"`), not the container side. |
+| Image pull is denied through MCP | Registry not in the allowed list. | Tell the user; they can set `PIER_ALLOWED_REGISTRIES` (comma-separated, e.g. `docker.io,ghcr.io`) in the environment Claude Code starts from and restart it, or use the CLI. |
+| `build:` rejected through MCP | Builds run arbitrary Dockerfiles on the host's builder, so MCP refuses them. | Ask the user to run `pier compose up` themselves, or use a prebuilt image. |
+| An image tagged `latest` needs a license or account (e.g. LocalStack Pro) | The tag changed upstream. | Pin a version that works without one, and say so. |
+
+## Other behavior worth knowing
+
+- `compose_up` recreates only services whose configuration changed; named volumes survive. Changing only the source files of a `build` service does not trigger a rebuild.
+- Containers created by an older Pier carry no configuration hash and are never recreated; run `compose_down` then `compose_up`.
+- `restart` works only while the Pier app is running. apple/container reports no exit codes, so `on-failure` treats any stop that was not manual as a failure.
+- `compose_down` stops dependents before their dependencies.
