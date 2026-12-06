@@ -20,6 +20,7 @@ public final class DashboardModel {
     private let activityLog: any ActivityLog
     private let now: @Sendable () -> Date
     private let sandboxes: SandboxManager
+    private let restarts: RestartSupervisor
     private let approvals: FileApprovalChannel?
 
     /// approvals を渡すと、MCP サーバーからの承認待ちを受け付ける（GUI が承認者として名乗り出る）。
@@ -34,6 +35,7 @@ public final class DashboardModel {
         self.approvals = approvals
         self.now = now
         self.sandboxes = SandboxManager(runtime: runtime, now: now)
+        self.restarts = RestartSupervisor(runtime: runtime, activityLog: activityLog, now: now)
     }
 
     public func refresh() async {
@@ -42,6 +44,10 @@ public final class DashboardModel {
             // GUI は常駐しているので、エージェントが破棄し忘れたサンドボックスの後片付けをここで担う
             if containers.contains(where: isExpiredSandbox) {
                 try await sandboxes.reapExpired()
+                containers = try await runtime.list()
+            }
+            // apple/container には Compose の restart がないため、常駐する GUI が止まったサービスを起動し直す
+            if containers.contains(where: isRestartable), !(try await restarts.restartExited()).isEmpty {
                 containers = try await runtime.list()
             }
             groups = ContainerGroups(containers)
@@ -130,5 +136,9 @@ public final class DashboardModel {
             updated[id, default: MetricsHistory()].record(metrics, at: timestamp)
         }
         histories = updated
+    }
+
+    private func isRestartable(_ container: ContainerSummary) -> Bool {
+        container.status == .stopped && container.labels[ComposeLabel.restart].map { $0 != "no" } == true
     }
 }

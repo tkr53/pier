@@ -208,6 +208,21 @@ struct DashboardModelTests {
         #expect(model.lastError == nil)
     }
 
+    @Test("refreshで restart 指定のある止まったコンテナを起動し直す")
+    func restartsExitedComposeContainersOnRefresh() async throws {
+        let runtime = InMemoryContainerRuntime()
+        try await runtime.create(ContainerSpec(id: "shop-api", image: "api", labels: [
+            ComposeLabel.project: "shop", ComposeLabel.service: "api", ComposeLabel.restart: "unless-stopped",
+        ]))
+        let model = DashboardModel(runtime: runtime, activityLog: MemoryLog(), now: StepClock().now)
+
+        await model.refresh()
+
+        #expect(try await runtime.list().first?.status == .running)
+        #expect(model.groups.runningCount == 1)
+        #expect(model.lastError == nil)
+    }
+
     private func makeApprovalChannel() -> FileApprovalChannel {
         FileApprovalChannel(directory: FileManager.default.temporaryDirectory.appendingPathComponent("pier-approvals-\(UUID().uuidString)"))
     }
