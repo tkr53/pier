@@ -29,13 +29,13 @@ If the `pier` tools are missing or every call fails, check these in order and te
 | `compose_down` | Stop and delete all containers of a project. Container filesystems are discarded; named volumes are kept. |
 | `container_logs` | Last lines (default 100, max 1000) of a container's output. Check this first when a service fails. |
 | `list_containers` | Every container, with its project and service. |
-| `list_volumes` / `list_networks` | Volumes and networks with the containers using them (newer Pier versions). |
+| `list_volumes` / `list_networks` | Volumes and networks with the containers using them. |
 
 Containers are named `<project>-<service>`; named volumes become `<project>_<name>`.
 
 Through MCP, Pier rejects `build:` and host-path mounts, does not read host environment variables or `.env` for `${VAR}` interpolation (only defaults like `${VAR:-x}` apply), and pulls images only from allowed registries (`docker.io` unless the user configured `PIER_ALLOWED_REGISTRIES`). When a compose file needs one of these, explain the restriction and offer the user the CLI command instead of rewriting their file to dodge it.
 
-Before running an existing compose file, read [references/compose-compatibility.md](references/compose-compatibility.md). apple/container differs from Docker in ways that break common files (Docker socket mounts, empty root-owned named volumes, one container per volume). The reference lists each failure and its fix.
+Before running an existing compose file, read [references/compose-compatibility.md](references/compose-compatibility.md). apple/container differs from Docker in ways that break common files (a Docker socket reaches the host's Docker, named volumes start empty and root-owned, one container per volume). The reference lists each failure and its fix.
 
 ## Sandboxes
 

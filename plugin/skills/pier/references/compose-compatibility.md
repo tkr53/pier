@@ -12,7 +12,9 @@ Not supported: `networks` (ignored; every service joins the built-in `default` n
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| Error before startup about a UNIX socket mount, e.g. `/var/run/docker.sock` | Pier rejects socket mounts. Services that drive a Docker daemon (promtail Docker discovery, Testcontainers, LocalStack Lambda) cannot work this way. | Remove the mount. If the service is optional for the task, drop it and say so. |
+| `compose_up` rejects a mount of `/var/run/docker.sock` (or another socket) as a host path | MCP rejects every host path mount, sockets included: a Docker socket gives root-equivalent control of the host's Docker. | Explain the risk and offer the user `pier compose up` to run it themselves, or remove the mount if the service is optional. |
+| `pier compose up` fails creating a container on its `/var/run/docker.sock` mount, or the service logs `Cannot connect to the Docker daemon` | The socket is forwarded to the host's Docker (for example Docker Desktop). When Docker is not running, the socket is missing or unanswered. | Ask the user to start Docker, then run `up` again. |
+| Error before startup that a service mounts a UNIX socket | The Pier version predates socket forwarding. | Ask the user to update Pier, or remove the mount. |
 | postgres exits with `directory "/var/lib/postgresql/data" exists but is not empty` | A new named volume is not empty: its root holds `lost+found`. | Set `PGDATA` to a subdirectory, e.g. `PGDATA: /var/lib/postgresql/data/pgdata`. |
 | Non-root image (Grafana, Prometheus, Loki, …) fails with permission denied on its data directory | A named volume is owned by root, and the image's files are not copied into it as Docker does. | Remove the volume if the data need not persist. Otherwise tell the user; the volume's ownership has to be fixed (Pier has no `user` support to work around it). |
 | Error before startup that a named volume is shared by several services | apple/container attaches a named volume to one container at a time. | Give each service its own volume, or drop the volume from all but one. |
@@ -23,6 +25,8 @@ Not supported: `networks` (ignored; every service joins the built-in `default` n
 | An image tagged `latest` needs a license or account (e.g. LocalStack Pro) | The tag changed upstream. | Pin a version that works without one, and say so. |
 
 ## Other behavior worth knowing
+
+- A mounted Docker socket reaches the **host's Docker**, not apple/container. Containers the service starts (LocalStack Lambda, Testcontainers) run in Docker, and Docker discovery (promtail and the like) lists Docker's containers, not Pier's. Pier resolves the socket's symbolic link itself, so keep `/var/run/docker.sock` as written.
 
 - `compose_up` recreates only services whose configuration changed; named volumes survive. Changing only the source files of a `build` service does not trigger a rebuild.
 - Containers created by an older Pier carry no configuration hash and are never recreated; run `compose_down` then `compose_up`.
