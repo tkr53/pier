@@ -47,4 +47,19 @@ struct ComposeHostsTests {
         #expect(contents.components(separatedBy: " db\n").count == 2)
         #expect(contents.contains("\(newAddress) db"))
     }
+
+    @Test("元の内容に localhost がなければ補い、あれば重ねて書かない", arguments: [
+        ("", 1),
+        ("127.0.0.1 localhost\n10.0.0.5 abc\n", 1),
+        ("127.0.0.1\tlocalhost localhost.localdomain\n", 1),
+    ])
+    func keepsLocalhostResolvable(existing: String, expectedLocalhostLines: Int) {
+        let merged = HostsFile.merging(existing, entries: [(service: "db", address: "10.0.0.2")])
+
+        let localhostLines = merged.split(separator: "\n").filter { line in
+            line.split(whereSeparator: \.isWhitespace).dropFirst().contains("localhost")
+        }
+        #expect(localhostLines.count == expectedLocalhostLines)
+        #expect(merged.contains("10.0.0.2 db"))
+    }
 }
