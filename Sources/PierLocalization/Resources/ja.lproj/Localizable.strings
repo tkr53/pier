@@ -104,6 +104,7 @@
 "created" = "作成";
 "deleted" = "削除";
 "healthy" = "正常";
+"could not update /etc/hosts: %@" = "/etc/hosts を更新できませんでした: %@";
 "recreated because its configuration changed" = "設定の変更により作り直し";
 "started" = "起動";
 "stopped" = "停止";

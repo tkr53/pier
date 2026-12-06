@@ -156,6 +156,7 @@ struct EventInfo: Codable {
     let action: String
     let container: String
     let service: String?
+    var message: String?
 
     init(_ event: ComposeEvent) {
         switch event {
@@ -168,6 +169,9 @@ struct EventInfo: Codable {
         case .built(let service, let tag): (action, container, self.service) = ("built", tag, service)
         case .waitingUntilHealthy(let service): (action, container, self.service) = ("waiting_until_healthy", service, service)
         case .healthy(let service): (action, container, self.service) = ("healthy", service, service)
+        case .hostsUpdateFailed(let id, let reason):
+            (action, container, service) = ("hosts_update_failed", id, nil)
+            message = reason
         }
     }
 
