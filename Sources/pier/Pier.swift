@@ -80,6 +80,7 @@ func printEvent(_ event: ComposeEvent) {
     case .built(let service, let tag): print("⚒ \(service)  " + String(localized: "built", bundle: .pierLocalized) + "  (\(tag))")
     case .waitingUntilHealthy(let service): print("… \(service)  " + String(localized: "waiting until healthy", bundle: .pierLocalized))
     case .healthy(let service): print("✔ \(service)  " + String(localized: "healthy", bundle: .pierLocalized))
+    case .hostsUpdateFailed(let id, let reason): print("⚠ \(id)  " + String(localized: "could not update /etc/hosts: \(reason)", bundle: .pierLocalized))
     }
 }
 

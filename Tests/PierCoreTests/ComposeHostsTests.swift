@@ -91,6 +91,66 @@ struct ComposeHostsTests {
         #expect(contents.contains(" collector"))
     }
 
+    /// 一覧では動いているのに、書き込みの時には止まっている（apple/container の状態反映の遅れ）状況を再現する。
+    actor FailingHostsWriteRuntime: ContainerRuntime {
+        let inner = InMemoryContainerRuntime()
+        let failingID: String
+        let writeError: any Error
+        init(failingID: String, writeError: any Error) {
+            self.failingID = failingID
+            self.writeError = writeError
+        }
+        func list() async throws -> [ContainerSummary] { try await inner.list() }
+        func create(_ spec: ContainerSpec) async throws { try await inner.create(spec) }
+        func start(id: String) async throws { try await inner.start(id: id) }
+        func stop(id: String) async throws { try await inner.stop(id: id) }
+        func delete(id: String) async throws { try await inner.delete(id: id) }
+        func logs(id: String, tailLines: Int) async throws -> [String] { try await inner.logs(id: id, tailLines: tailLines) }
+        func exec(id: String, command: [String], timeout: Duration) async throws -> ExecResult { try await inner.exec(id: id, command: command, timeout: timeout) }
+        func writeFile(id: String, path: String, contents: Data) async throws {
+            if id == failingID { throw writeError }
+            try await inner.writeFile(id: id, path: path, contents: contents)
+        }
+        func readFile(id: String, path: String, maxBytes: Int) async throws -> Data { try await inner.readFile(id: id, path: path, maxBytes: maxBytes) }
+        func stats(id: String) async throws -> ContainerMetrics { try await inner.stats(id: id) }
+    }
+
+    actor EventRecorder {
+        private(set) var events: [ComposeEvent] = []
+        func record(_ event: ComposeEvent) { events.append(event) }
+    }
+
+    private let twoServices = ComposeProject(services: [
+        "db": ComposeService(image: "postgres"),
+        "web": ComposeService(image: "nginx"),
+    ])
+
+    @Test("一覧で動いていても書き込み時に止まっていたコンテナは飛ばし、他のコンテナは書き込む")
+    func skipsContainerThatStoppedBeforeWrite() async throws {
+        let runtime = FailingHostsWriteRuntime(failingID: "p-db", writeError: ContainerRuntimeError.notRunning(id: "p-db"))
+        let recorder = EventRecorder()
+
+        try await ComposeOrchestrator(runtime: runtime).up(twoServices, projectName: "p") { await recorder.record($0) }
+
+        let contents = String(decoding: try await runtime.inner.readFile(id: "p-web", path: "/etc/hosts", maxBytes: 65_536), as: UTF8.self)
+        #expect(contents.contains(" db"))
+        let warnings = await recorder.events.filter { if case .hostsUpdateFailed = $0 { true } else { false } }
+        #expect(warnings.isEmpty)
+    }
+
+    @Test("/etc/hosts の書き込みに失敗しても up は止めず、警告のイベントを出す")
+    func warnsWhenHostsWriteFails() async throws {
+        struct CopyFailed: Error, CustomStringConvertible { var description: String { "copy failed" } }
+        let runtime = FailingHostsWriteRuntime(failingID: "p-db", writeError: CopyFailed())
+        let recorder = EventRecorder()
+
+        try await ComposeOrchestrator(runtime: runtime).up(twoServices, projectName: "p") { await recorder.record($0) }
+
+        #expect(await recorder.events.contains(.hostsUpdateFailed(containerID: "p-db", reason: "copy failed")))
+        let contents = String(decoding: try await runtime.inner.readFile(id: "p-web", path: "/etc/hosts", maxBytes: 65_536), as: UTF8.self)
+        #expect(contents.contains(" db"))
+    }
+
     @Test("各サービスにプロジェクトごとの DNS の別名と検索ドメインを付け、DNS に使えない名前には付けない")
     func assignsDNSAliases() async throws {
         let runtime = InMemoryContainerRuntime()

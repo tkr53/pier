@@ -35,6 +35,8 @@ public enum ComposeEvent: Sendable, Equatable {
     case built(service: String, tag: String)
     case waitingUntilHealthy(service: String)
     case healthy(service: String)
+    /// /etc/hosts を書けなかった。名前解決は DNS（登録済みなら）か次の更新に任せ、起動は続ける。
+    case hostsUpdateFailed(containerID: String, reason: String)
 }
 
 public struct ComposeOrchestrator: Sendable {
@@ -98,7 +100,7 @@ public struct ComposeOrchestrator: Sendable {
                 try await group.waitForAll()
             }
             // 次の段のサービスが起動直後に依存先を名前で引けるよう、段ごとに書き直す
-            try await updateHosts(projectName: projectName)
+            try await updateHosts(projectName: projectName, onEvent: onEvent)
             try await waitUntilHealthy(stage.filter(healthGated(by: project).contains), in: project, specs: specs, onEvent: onEvent)
         }
     }
@@ -211,11 +213,11 @@ public struct ComposeOrchestrator: Sendable {
 
     /// apple/container には --add-host もサービス名の DNS もないため、各コンテナの /etc/hosts に直接書く。
     /// 再起動で IP が変わったときに、プロジェクト内の全コンテナの /etc/hosts を書き直す。
-    public func refreshHosts(projectName: String) async throws {
-        try await updateHosts(projectName: projectName)
+    public func refreshHosts(projectName: String, onEvent: @escaping EventHandler = { _ in }) async throws {
+        try await updateHosts(projectName: projectName, onEvent: onEvent)
     }
 
-    private func updateHosts(projectName: String) async throws {
+    private func updateHosts(projectName: String, onEvent: @escaping EventHandler) async throws {
         let running = try await ps(projectName: projectName).filter { $0.status == .running }
         let entries = running.compactMap { container -> (service: String, address: String)? in
             guard let service = container.labels[ComposeLabel.service], let address = container.ipv4Address else { return nil }
@@ -223,7 +225,7 @@ public struct ComposeOrchestrator: Sendable {
         }
         .sorted { $0.service < $1.service }
 
-        try await withThrowingTaskGroup(of: Void.self) { group in
+        await withTaskGroup(of: Void.self) { group in
             for container in running {
                 group.addTask {
                     let existing: String
@@ -238,14 +240,16 @@ public struct ComposeOrchestrator: Sendable {
                     guard merged != existing else { return }
                     do {
                         try await runtime.writeFile(id: container.id, path: Self.hostsPath, contents: Data(merged.utf8))
+                    } catch ContainerRuntimeError.notRunning {
+                        // 一覧を取った後に止まったコンテナには書けない。起動し直せば Pier が書き直すので飛ばす
+                        // （止まった直後は一覧がまだ running を返すことがあり、一覧での確かめ直しは当てにならない）
+                        return
                     } catch {
-                        // 一覧を取った後に止まったコンテナには書けない。起動し直せば Pier が書き直すので、他のコンテナの更新は続ける
-                        let isStillRunning = try await runtime.list().first { $0.id == container.id }?.status == .running
-                        if isStillRunning { throw error }
+                        // 名前は DNS（登録済みなら）でも引け、次の段や再起動の時にも書き直すので、起動全体は止めずに知らせる
+                        await onEvent(.hostsUpdateFailed(containerID: container.id, reason: String(describing: error)))
                     }
                 }
             }
-            try await group.waitForAll()
         }
     }
 
