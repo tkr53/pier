@@ -10,14 +10,16 @@ public struct PierToolbox: Sendable {
     private static let defaultLogTailLines = 100
     static let maxLogTailLines = 1000
 
-    private let runtime: any ContainerRuntime
+    let runtime: any ContainerRuntime
+    let resources: (any ResourceRuntime)?
     private let orchestrator: ComposeOrchestrator
     let sandboxes: SandboxManager
     private let approver: any ApprovalProvider
 
     /// approver を省くと承認が必要な操作はすべて拒否する。渡し忘れで危険な操作が素通りしないようにするため。
-    public init(runtime: any ContainerRuntime, approver: any ApprovalProvider = ApprovalChain([])) {
+    public init(runtime: any ContainerRuntime, resources: (any ResourceRuntime)? = nil, approver: any ApprovalProvider = ApprovalChain([])) {
         self.runtime = runtime
+        self.resources = resources
         self.orchestrator = ComposeOrchestrator(runtime: runtime)
         self.sandboxes = SandboxManager(runtime: runtime)
         self.approver = approver
@@ -32,7 +34,7 @@ public struct PierToolbox: Sendable {
         }
     }
 
-    public var tools: [Tool] { ToolCatalog.all + SandboxToolCatalog.all }
+    public var tools: [Tool] { ToolCatalog.all + ResourceToolCatalog.all + SandboxToolCatalog.all }
 
     public func call(name: String, arguments: [String: Value]?) async -> CallTool.Result {
         let arguments = ToolArguments(arguments ?? [:])
@@ -43,6 +45,7 @@ public struct PierToolbox: Sendable {
             case ToolCatalog.composePs: return try await composePs(arguments)
             case ToolCatalog.composeDown: return try await composeDown(arguments)
             case ToolCatalog.containerLogs: return try await containerLogs(arguments)
+            case _ where ResourceToolCatalog.names.contains(name): return try await callResourceTool(name: name)
             case _ where SandboxToolCatalog.names.contains(name): return try await callSandboxTool(name: name, arguments: arguments)
             default:
                 throw ToolFailure("Unknown tool \"\(name)\". Available tools: \(tools.map(\.name).joined(separator: ", ")).")

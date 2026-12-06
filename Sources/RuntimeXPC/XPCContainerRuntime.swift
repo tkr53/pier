@@ -15,13 +15,16 @@ public struct XPCContainerRuntime: ContainerRuntime {
 
     public func list() async throws -> [ContainerSummary] {
         try await client.list().map { snapshot in
-            ContainerSummary(
+            var summary = ContainerSummary(
                 id: snapshot.id,
                 image: snapshot.configuration.image.reference,
                 status: RuntimeKit.ContainerStatus(snapshot.status),
                 labels: snapshot.configuration.labels,
                 ipv4Address: snapshot.networks.first.map { $0.ipv4Address.address.description }
             )
+            summary.volumeNames = snapshot.configuration.mounts.compactMap(\.volumeName)
+            summary.networkNames = snapshot.configuration.networks.map(\.network)
+            return summary
         }
     }
 

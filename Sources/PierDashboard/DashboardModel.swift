@@ -15,6 +15,8 @@ public final class DashboardModel {
     public private(set) var histories: [String: MetricsHistory] = [:]
     public private(set) var lastError: String?
     public private(set) var pendingApprovals: [ApprovalRequest] = []
+    public private(set) var volumes: [VolumeInfo] = []
+    public private(set) var networks: [NetworkInfo] = []
     private var pendingIDs: Set<String> = []
 
     private let runtime: any ContainerRuntime
@@ -23,17 +25,21 @@ public final class DashboardModel {
     private let sandboxes: SandboxManager
     private let restarts: RestartSupervisor
     private let approvals: FileApprovalChannel?
+    private let resources: (any ResourceRuntime)?
 
     /// approvals を渡すと、MCP サーバーからの承認待ちを受け付ける（GUI が承認者として名乗り出る）。
+    /// resources を渡すと、ボリュームとネットワークも一覧・操作できる。
     public init(
         runtime: any ContainerRuntime,
         activityLog: any ActivityLog,
         approvals: FileApprovalChannel? = nil,
+        resources: (any ResourceRuntime)? = nil,
         now: @escaping @Sendable () -> Date = Date.init
     ) {
         self.runtime = runtime
         self.activityLog = activityLog
         self.approvals = approvals
+        self.resources = resources
         self.now = now
         self.sandboxes = SandboxManager(runtime: runtime, now: now)
         self.restarts = RestartSupervisor(runtime: runtime, activityLog: activityLog, now: now)
@@ -54,6 +60,10 @@ public final class DashboardModel {
             groups = ContainerGroups(containers)
             activity = try await activityLog.recent(limit: Self.activityLimit).reversed()
             await recordMetrics(for: containers.filter { $0.status == .running }.map(\.id))
+            if let resources {
+                volumes = ResourceManager.volumes(try await resources.listVolumes(), usedBy: containers)
+                networks = ResourceManager.networks(try await resources.listNetworks(), usedBy: containers)
+            }
             lastError = nil
         } catch {
             lastError = String(describing: error)
@@ -96,6 +106,41 @@ public final class DashboardModel {
     public func start(id: String) async { await perform(on: id) { try await $0.start(id: id) } }
     public func stop(id: String) async { await perform(on: id) { try await $0.stop(id: id) } }
     public func delete(id: String) async { await perform(on: id) { try await $0.delete(id: id) } }
+
+    @discardableResult
+    public func createVolume(name: String) async -> Bool {
+        await performOnResources { try await $0.createVolume(name: name.trimmingCharacters(in: .whitespaces)) }
+    }
+
+    public func deleteVolume(name: String) async {
+        await performOnResources { try await $0.deleteVolume(name: name) }
+    }
+
+    @discardableResult
+    public func createNetwork(name: String, subnet: String) async -> Bool {
+        let trimmedSubnet = subnet.trimmingCharacters(in: .whitespaces)
+        return await performOnResources {
+            try await $0.createNetwork(name: name.trimmingCharacters(in: .whitespaces), subnet: trimmedSubnet.isEmpty ? nil : trimmedSubnet)
+        }
+    }
+
+    public func deleteNetwork(name: String) async {
+        await performOnResources { try await $0.deleteNetwork(name: name) }
+    }
+
+    /// 作成用のシートを閉じてよいか判断できるよう、成否を返す。
+    @discardableResult
+    private func performOnResources(_ action: (ResourceManager) async throws -> Void) async -> Bool {
+        guard let resources else { return false }
+        do {
+            try await action(ResourceManager(resources: resources, containers: runtime))
+            await refresh()
+            return true
+        } catch {
+            lastError = String(describing: error)
+            return false
+        }
+    }
 
     public func logs(for id: String, tailLines: Int) async -> [String] {
         do {
