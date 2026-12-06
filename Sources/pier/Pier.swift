@@ -70,6 +70,7 @@ struct ProjectOptions: ParsableArguments {
 func printEvent(_ event: ComposeEvent) {
     switch event {
     case .created(let service, let id): print("✚ \(service)  作成  (\(id))")
+    case .recreated(let service, let id): print("↻ \(service)  設定の変更により作り直し  (\(id))")
     case .started(let service, let id): print("▶ \(service)  起動  (\(id))")
     case .alreadyRunning(let service, let id): print("• \(service)  実行中のため変更なし  (\(id))")
     case .stopped(let id): print("■ \(id)  停止")

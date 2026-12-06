@@ -160,6 +160,7 @@ struct EventInfo: Codable {
     init(_ event: ComposeEvent) {
         switch event {
         case .created(let service, let id): (action, container, self.service) = ("created", id, service)
+        case .recreated(let service, let id): (action, container, self.service) = ("recreated", id, service)
         case .started(let service, let id): (action, container, self.service) = ("started", id, service)
         case .alreadyRunning(let service, let id): (action, container, self.service) = ("already_running", id, service)
         case .stopped(let id): (action, container, service) = ("stopped", id, nil)

@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import ComposeKit
 import RuntimeKit
@@ -10,6 +11,8 @@ public enum ComposeLabel {
     public static let dependsOn = "pier.compose.depends_on"
     /// 再起動はファイルを持たない常駐アプリが行うため、restart もラベルに残す。
     public static let restart = "pier.compose.restart"
+    /// up のたびに設定を比べ、変わったコンテナだけ作り直すための目印。
+    public static let configHash = "pier.compose.config_hash"
 }
 
 public enum ComposeError: Error, Equatable {
@@ -24,6 +27,7 @@ public enum ComposeError: Error, Equatable {
 
 public enum ComposeEvent: Sendable, Equatable {
     case created(service: String, containerID: String)
+    case recreated(service: String, containerID: String)
     case started(service: String, containerID: String)
     case alreadyRunning(service: String, containerID: String)
     case stopped(containerID: String)
@@ -276,21 +280,66 @@ public struct ComposeOrchestrator: Sendable {
         existing: ContainerSummary?,
         onEvent: @escaping EventHandler
     ) async throws {
+        var existing = existing
+        let isRecreating = existing.map { Self.isOutdated($0, comparedTo: spec) } ?? false
+        if let outdated = existing, isRecreating {
+            if outdated.status == .running {
+                try await runtime.stop(id: spec.id)
+            }
+            try await runtime.delete(id: spec.id)
+            existing = nil
+        }
         if existing?.status == .running {
             await onEvent(.alreadyRunning(service: serviceName, containerID: spec.id))
             return
         }
         if existing == nil {
-            // 既存のコンテナは作り直さないので、ビルドしても使われない。新しく作るときだけビルドする
+            // そのまま使い続けるコンテナにはビルドしても反映されないので、作るときだけビルドする
             if let build, let builder {
                 try await builder.build(build, tag: spec.image)
                 await onEvent(.built(service: serviceName, tag: spec.image))
             }
             try await runtime.create(spec)
-            await onEvent(.created(service: serviceName, containerID: spec.id))
+            await onEvent(isRecreating ? .recreated(service: serviceName, containerID: spec.id) : .created(service: serviceName, containerID: spec.id))
         }
         try await runtime.start(id: spec.id)
         await onEvent(.started(service: serviceName, containerID: spec.id))
+    }
+
+    /// ハッシュのないコンテナは以前の Pier が作ったもので、変わったか分からない。作り直すと中のファイルが消えるので触らない。
+    private static func isOutdated(_ container: ContainerSummary, comparedTo spec: ContainerSpec) -> Bool {
+        guard let currentHash = container.labels[ComposeLabel.configHash] else { return false }
+        return currentHash != spec.labels[ComposeLabel.configHash]
+    }
+
+    /// 辞書の並びや Swift の版で値が揺れないよう、並べ替えた文字列から作る。
+    static func configHash(of spec: ContainerSpec) -> String {
+        var labels = spec.labels
+        labels[ComposeLabel.configHash] = nil
+        let fields: [String] = [
+            "id=\(spec.id)",
+            "image=\(spec.image)",
+            "ports=\(spec.ports.joined(separator: ","))",
+            "environment=\(spec.environment.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: "\u{0}"))",
+            "labels=\(labels.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: "\u{0}"))",
+            "entrypoint=\(spec.entrypoint ?? "")",
+            "arguments=\(spec.arguments.joined(separator: "\u{0}"))",
+            "network=\(spec.isNetworkEnabled)",
+            "volumes=\(spec.volumes.map(volumeFingerprint).joined(separator: "\u{0}"))",
+            "aliases=\(spec.networkAliases.joined(separator: ","))",
+            "dnsSearch=\(spec.dnsSearchDomains.joined(separator: ","))",
+        ]
+        let digest = SHA256.hash(data: Data(fields.joined(separator: "\n").utf8))
+        return digest.map { String(format: "%02x", $0) }.joined()
+    }
+
+    private static func volumeFingerprint(_ mount: VolumeMount) -> String {
+        let source = switch mount.source {
+        case .hostPath(let path): "host:\(path)"
+        case .named(let name): "named:\(name)"
+        case .anonymous: "anonymous"
+        }
+        return "\(source)->\(mount.target):\(mount.isReadOnly ? "ro" : "rw")"
     }
 
     private func makeSpec(_ service: ComposeService, serviceName: String, projectName: String) throws -> ContainerSpec {
@@ -319,6 +368,7 @@ public struct ComposeOrchestrator: Sendable {
                 spec.networkAliases = ["\(serviceName.lowercased()).\(domain)"]
             }
         }
+        spec.labels[ComposeLabel.configHash] = Self.configHash(of: spec)
         return spec
     }
 
