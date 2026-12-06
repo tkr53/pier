@@ -14,8 +14,29 @@ final class ProcessOutputCollector: @unchecked Sendable {
         self.handle = handle
         self.limit = limit
         handle.readabilityHandler = { [weak self] readable in
-            self?.append(readable.availableData)
+            guard let self, !self.isFinished else { return }
+            switch Self.readChunk(from: readable) {
+            case .success(let chunk): self.append(chunk)
+            case .failure: self.markReadFailed()
+            }
         }
+    }
+
+    private static let chunkSize = 64 * 1024
+
+    /// availableData は記述子が閉じられていると Objective-C の例外を投げてプロセスごと落ちる。
+    /// 集め終わった後に読み取りの通知が遅れて届くとそうなるため、エラーを返す read(upToCount:) を使う。読み終わりは空の Data。
+    static func readChunk(from handle: FileHandle) -> Result<Data, any Error> {
+        Result { try handle.read(upToCount: chunkSize) ?? Data() }
+    }
+
+    /// 途中までの出力を完全なものとして返さないよう、切り詰めた扱いにして読み取りをやめる。
+    private func markReadFailed() {
+        lock.withLock {
+            isTruncatedStorage = true
+            isFinishedStorage = true
+        }
+        handle.readabilityHandler = nil
     }
 
     var isFinished: Bool { lock.withLock { isFinishedStorage } }

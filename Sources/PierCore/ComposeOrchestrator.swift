@@ -8,6 +8,8 @@ public enum ComposeLabel {
     public static let service = "pier.compose.service"
     /// compose_down はファイルを受け取らないため、停止順に必要な依存関係もラベルに残す（カンマ区切り）。
     public static let dependsOn = "pier.compose.depends_on"
+    /// 再起動はファイルを持たない常駐アプリが行うため、restart もラベルに残す。
+    public static let restart = "pier.compose.restart"
 }
 
 public enum ComposeError: Error, Equatable {
@@ -204,6 +206,11 @@ public struct ComposeOrchestrator: Sendable {
     private static let maxHostsFileBytes = 1 << 20
 
     /// apple/container には --add-host もサービス名の DNS もないため、各コンテナの /etc/hosts に直接書く。
+    /// 再起動で IP が変わったときに、プロジェクト内の全コンテナの /etc/hosts を書き直す。
+    public func refreshHosts(projectName: String) async throws {
+        try await updateHosts(projectName: projectName)
+    }
+
     private func updateHosts(projectName: String) async throws {
         let running = try await ps(projectName: projectName).filter { $0.status == .running }
         let entries = running.compactMap { container -> (service: String, address: String)? in
@@ -218,12 +225,20 @@ public struct ComposeOrchestrator: Sendable {
                     let existing: String
                     do {
                         existing = String(decoding: try await runtime.readFile(id: container.id, path: Self.hostsPath, maxBytes: Self.maxHostsFileBytes), as: UTF8.self)
-                    } catch ContainerRuntimeError.fileNotFound {
+                    } catch {
+                        // 読み取りは中で head を動かすため、distroless のようにコマンドのないイメージでは失敗する。
+                        // 書き込みは exec を使わずにできるので、元の内容なしで書く（localhost は HostsFile が補う）
                         existing = ""
                     }
                     let merged = HostsFile.merging(existing, entries: entries)
                     guard merged != existing else { return }
-                    try await runtime.writeFile(id: container.id, path: Self.hostsPath, contents: Data(merged.utf8))
+                    do {
+                        try await runtime.writeFile(id: container.id, path: Self.hostsPath, contents: Data(merged.utf8))
+                    } catch {
+                        // 一覧を取った後に止まったコンテナには書けない。起動し直せば Pier が書き直すので、他のコンテナの更新は続ける
+                        let isStillRunning = try await runtime.list().first { $0.id == container.id }?.status == .running
+                        if isStillRunning { throw error }
+                    }
                 }
             }
             try await group.waitForAll()
@@ -268,7 +283,7 @@ public struct ComposeOrchestrator: Sendable {
         if existing == nil {
             // 既存のコンテナは作り直さないので、ビルドしても使われない。新しく作るときだけビルドする
             if let build, let builder {
-                try await builder.build(context: build.context, dockerfile: build.dockerfile, tag: spec.image)
+                try await builder.build(build, tag: spec.image)
                 await onEvent(.built(service: serviceName, tag: spec.image))
             }
             try await runtime.create(spec)
@@ -283,7 +298,10 @@ public struct ComposeOrchestrator: Sendable {
         if !service.dependsOn.isEmpty {
             labels[ComposeLabel.dependsOn] = service.dependsOn.sorted().joined(separator: ",")
         }
-        return ContainerSpec(
+        if service.restart != .no {
+            labels[ComposeLabel.restart] = service.restart.labelValue
+        }
+        var spec = ContainerSpec(
             id: Self.containerID(projectName: projectName, service: serviceName),
             image: service.image ?? Self.defaultImageTag(projectName: projectName, service: serviceName),
             ports: service.ports,
@@ -292,6 +310,24 @@ public struct ComposeOrchestrator: Sendable {
             arguments: service.command ?? [],
             volumes: try service.volumes.map { try makeMount($0, serviceName: serviceName, projectName: projectName) }
         )
+        // /etc/hosts は起動後にしか書けず、起動直後に接続するプログラムが名前を引けない。
+        // DNS の別名なら起動の瞬間から引け、再起動で IP が変わっても追従する（`container system dns create pier` が必要）
+        if Self.isDNSLabel(projectName) {
+            let domain = "\(projectName).\(Self.dnsDomain)"
+            spec.dnsSearchDomains = [domain]
+            if Self.isDNSLabel(serviceName.lowercased()) {
+                spec.networkAliases = ["\(serviceName.lowercased()).\(domain)"]
+            }
+        }
+        return spec
+    }
+
+    static let dnsDomain = "pier"
+    private static let maxDNSLabelLength = 63
+
+    private static func isDNSLabel(_ name: String) -> Bool {
+        guard !name.isEmpty, name.count <= maxDNSLabelLength, name.first != "-", name.last != "-" else { return false }
+        return name.allSatisfy { $0.isASCII && ($0.isLowercase || $0.isNumber || $0 == "-") }
     }
 
     private func makeMount(_ volume: ComposeVolume, serviceName: String, projectName: String) throws -> VolumeMount {

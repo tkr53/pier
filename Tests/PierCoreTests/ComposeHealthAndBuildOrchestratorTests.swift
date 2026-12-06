@@ -7,9 +7,9 @@ import Testing
 @Suite("ComposeOrchestrator: healthcheck と build")
 struct ComposeHealthAndBuildOrchestratorTests {
     actor RecordingBuilder: ImageBuilder {
-        private(set) var builds: [(context: String, dockerfile: String?, tag: String)] = []
-        func build(context: String, dockerfile: String?, tag: String) async throws {
-            builds.append((context, dockerfile, tag))
+        private(set) var builds: [(build: ComposeBuild, tag: String)] = []
+        func build(_ build: ComposeBuild, tag: String) async throws {
+            builds.append((build, tag))
         }
     }
 
@@ -98,7 +98,7 @@ struct ComposeHealthAndBuildOrchestratorTests {
         let runtime = InMemoryContainerRuntime()
         let builder = RecordingBuilder()
         var app = ComposeService()
-        app.build = ComposeBuild(context: "/work/app", dockerfile: "Containerfile")
+        app.build = ComposeBuild(context: "/work/app", dockerfile: "Containerfile", target: "dev")
         var tagged = ComposeService(image: "me/api:dev")
         tagged.build = ComposeBuild(context: "/work/api")
 
@@ -107,7 +107,7 @@ struct ComposeHealthAndBuildOrchestratorTests {
 
         let builds = await builder.builds.sorted { $0.tag < $1.tag }
         #expect(builds.map(\.tag) == ["me/api:dev", "shop-app:latest"])
-        #expect(builds.last?.dockerfile == "Containerfile")
+        #expect(builds.last?.build == ComposeBuild(context: "/work/app", dockerfile: "Containerfile", target: "dev"))
         #expect(await runtime.spec(for: "shop-app")?.image == "shop-app:latest")
     }
 

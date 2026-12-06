@@ -75,9 +75,10 @@ struct ComposeHealthAndBuildTests {
                 build:
                   context: ../src
                   dockerfile: Containerfile
+                  target: api
             """)
         let resolved = project.resolvingHostPaths(relativeTo: URL(fileURLWithPath: "/work/shop"))
-        #expect(resolved.services["app"]?.build == ComposeBuild(context: "/work/src", dockerfile: "Containerfile"))
+        #expect(resolved.services["app"]?.build == ComposeBuild(context: "/work/src", dockerfile: "Containerfile", target: "api"))
     }
 
     @Test("retriesの上限を超える値はエラーにする")

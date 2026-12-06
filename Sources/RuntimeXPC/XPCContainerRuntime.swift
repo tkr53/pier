@@ -211,6 +211,12 @@ public struct XPCContainerRuntime: ContainerRuntime {
         }
         if !spec.isNetworkEnabled {
             arguments += ["--network", NetworkClient.noNetworkName]
+        } else if !spec.networkAliases.isEmpty {
+            let aliasOptions = spec.networkAliases.map { ",alias=\($0)" }.joined()
+            arguments += ["--network", NetworkClient.defaultNetworkName + aliasOptions]
+        }
+        if spec.isNetworkEnabled {
+            arguments += spec.dnsSearchDomains.flatMap { ["--dns-search", $0] }
         }
         arguments += spec.ports.flatMap { ["--publish", $0] }
         arguments += spec.labels.sorted { $0.key < $1.key }.flatMap { ["--label", "\($0.key)=\($0.value)"] }

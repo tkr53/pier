@@ -2,6 +2,7 @@
 enum HostsFile {
     static let beginMarker = "# BEGIN pier compose"
     static let endMarker = "# END pier compose"
+    private static let localhostLine = "127.0.0.1 localhost"
 
     /// entries はサービス名とアドレスの組。並びを固定して、内容が同じなら書き込みを省けるようにする。
     static func merging(_ existing: String, entries: [(service: String, address: String)]) -> String {
@@ -14,7 +15,12 @@ enum HostsFile {
         }
         while kept.last?.isEmpty == true { kept.removeLast() }
 
-        let block = [beginMarker] + entries.map { "\($0.address) \($0.service)" } + [endMarker]
+        // 元の内容を読めずに空で上書きすると localhost まで消え、localhost 宛てのヘルスチェックが失敗し続けるため補う
+        let hasLocalhost = kept.contains { line in
+            !line.hasPrefix("#") && line.split(whereSeparator: \.isWhitespace).dropFirst().contains("localhost")
+        }
+        let localhostEntry = hasLocalhost ? [] : [localhostLine]
+        let block = [beginMarker] + localhostEntry + entries.map { "\($0.address) \($0.service)" } + [endMarker]
         return (kept.map(String.init) + block).joined(separator: "\n") + "\n"
     }
 }

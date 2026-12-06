@@ -47,4 +47,65 @@ struct ComposeHostsTests {
         #expect(contents.components(separatedBy: " db\n").count == 2)
         #expect(contents.contains("\(newAddress) db"))
     }
+
+    @Test("元の内容に localhost がなければ補い、あれば重ねて書かない", arguments: [
+        ("", 1),
+        ("127.0.0.1 localhost\n10.0.0.5 abc\n", 1),
+        ("127.0.0.1\tlocalhost localhost.localdomain\n", 1),
+    ])
+    func keepsLocalhostResolvable(existing: String, expectedLocalhostLines: Int) {
+        let merged = HostsFile.merging(existing, entries: [(service: "db", address: "10.0.0.2")])
+
+        let localhostLines = merged.split(separator: "\n").filter { line in
+            line.split(whereSeparator: \.isWhitespace).dropFirst().contains("localhost")
+        }
+        #expect(localhostLines.count == expectedLocalhostLines)
+        #expect(merged.contains("10.0.0.2 db"))
+    }
+
+    /// distroless のように head のないイメージでは exec による読み取りが失敗する状況を再現する。
+    actor UnreadableHostsRuntime: ContainerRuntime {
+        let inner = InMemoryContainerRuntime()
+        struct ExecutableNotFound: Error {}
+        func list() async throws -> [ContainerSummary] { try await inner.list() }
+        func create(_ spec: ContainerSpec) async throws { try await inner.create(spec) }
+        func start(id: String) async throws { try await inner.start(id: id) }
+        func stop(id: String) async throws { try await inner.stop(id: id) }
+        func delete(id: String) async throws { try await inner.delete(id: id) }
+        func logs(id: String, tailLines: Int) async throws -> [String] { try await inner.logs(id: id, tailLines: tailLines) }
+        func exec(id: String, command: [String], timeout: Duration) async throws -> ExecResult { try await inner.exec(id: id, command: command, timeout: timeout) }
+        func writeFile(id: String, path: String, contents: Data) async throws { try await inner.writeFile(id: id, path: path, contents: contents) }
+        func readFile(id: String, path: String, maxBytes: Int) async throws -> Data { throw ExecutableNotFound() }
+        func stats(id: String) async throws -> ContainerMetrics { try await inner.stats(id: id) }
+    }
+
+    @Test("/etc/hosts を読めないイメージでも止めずに書き込み、localhost を補う")
+    func writesHostsWhenUnreadable() async throws {
+        let runtime = UnreadableHostsRuntime()
+        let project = ComposeProject(services: ["collector": ComposeService(image: "otel/collector")])
+
+        try await ComposeOrchestrator(runtime: runtime).up(project, projectName: "p")
+
+        let contents = String(decoding: try await runtime.inner.readFile(id: "p-collector", path: "/etc/hosts", maxBytes: 65_536), as: UTF8.self)
+        #expect(contents.contains("127.0.0.1 localhost"))
+        #expect(contents.contains(" collector"))
+    }
+
+    @Test("各サービスにプロジェクトごとの DNS の別名と検索ドメインを付け、DNS に使えない名前には付けない")
+    func assignsDNSAliases() async throws {
+        let runtime = InMemoryContainerRuntime()
+        let project = ComposeProject(services: [
+            "db": ComposeService(image: "postgres"),
+            "my_worker": ComposeService(image: "alpine"),
+        ])
+
+        try await ComposeOrchestrator(runtime: runtime).up(project, projectName: "shop")
+
+        let database = try #require(await runtime.spec(for: "shop-db"))
+        #expect(database.networkAliases == ["db.shop.pier"])
+        #expect(database.dnsSearchDomains == ["shop.pier"])
+        let worker = try #require(await runtime.spec(for: "shop-my_worker"))
+        #expect(worker.networkAliases.isEmpty)
+        #expect(worker.dnsSearchDomains == ["shop.pier"])
+    }
 }

@@ -86,5 +86,9 @@ let package = Package(
             name: "PierMCPTests",
             dependencies: ["PierMCP", .product(name: "MCP", package: "swift-sdk")]
         ),
+        .testTarget(
+            name: "RuntimeXPCTests",
+            dependencies: ["RuntimeXPC"]
+        ),
     ]
 )
