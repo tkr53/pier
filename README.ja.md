@@ -156,7 +156,10 @@ swift run pier compose up     # CLI
 ## 既知の制限
 
 - **起動直後の名前解決（`pier` ドメイン未登録のとき）**：`/etc/hosts` はコンテナが起動してから書き込むため、起動した瞬間にほかのサービスへ接続するプログラムは失敗することがあります。`sudo container system dns create pier` で DNS を使えるようにしてください。
-- **Docker デーモン前提のサービス**：apple/container は UNIX ソケットを VM の中へ共有できないため、`/var/run/docker.sock` などのマウントは起動前に拒否します。
+- **Docker デーモン前提のサービス**：`/var/run/docker.sock` などの UNIX ソケットのマウントは、コンテナの中へ転送されます（apple/container は実体のパスで渡したソケットしか転送しないため、Pier がシンボリックリンクを先に解決します）。つながる先はホストの Docker（Docker Desktop など）なので、次の点に注意してください。
+  - Mac で Docker が起動している必要があります。
+  - サービスが作るコンテナ（LocalStack の Lambda、Testcontainers など）は apple/container ではなく Docker 側で動きます。promtail などの Docker 検出で見えるのも、Pier ではなく Docker のコンテナです。
+  - サービスに Docker の root 相当の操作権限を渡すことになります。MCP からは、ソケットを含むホストパスのマウントを引き続き拒否します。
 - **名前付きボリュームの中身**：Docker と違い、空のボリュームにイメージ内のファイルや所有者をコピーしません。ボリュームの直下には `lost+found` があり、所有者は root です。postgres は `PGDATA` をサブディレクトリにする、root 以外で動くイメージはボリュームの所有者を合わせる、などの対応が要ります。
 - **名前付きボリュームの共有**：apple/container の名前付きボリュームは同時に 1 つのコンテナにしか接続できないため、複数のサービスで共有する構成は起動前に拒否します。
 - **設定の変更**：`up` はコンテナの設定のハッシュをラベルに残し、変わったサービスだけ作り直します（名前付きボリュームは残り、コンテナ内のファイルは消えます）。

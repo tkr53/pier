@@ -1,6 +1,5 @@
 import Darwin
 import Foundation
-import PierLocalization
 
 public enum HostPath {
     /// stat はシンボリックリンクをたどるので、/var/run/docker.sock のようなリンク経由のソケットも見分けられる。
@@ -9,25 +8,32 @@ public enum HostPath {
         guard stat(path, &info) == 0 else { return false }
         return info.st_mode & S_IFMT == S_IFSOCK
     }
-}
 
-public struct UnsupportedSocketMount: Error, Equatable, CustomStringConvertible {
-    public let service: String
-    public let path: String
-
-    public var description: String {
-        String(localized: "Service \(service) mounts the UNIX socket \(path). apple/container cannot share sockets into the VM, so remove this volume (services that expect a Docker daemon will not work).", bundle: .pierLocalized)
+    /// 途中のディレクトリも含めてシンボリックリンクを解決する。解決できなければ元のパスを返す。
+    public static func realPath(_ path: String) -> String {
+        guard let resolved = realpath(path, nil) else { return path }
+        defer { free(resolved) }
+        return String(cString: resolved)
     }
 }
 
 extension ComposeProject {
-    /// 起動の途中で VM のマウントエラーになる前に、原因が分かる形で止める。
-    public func validateNoSocketMounts(isSocket: (String) -> Bool = HostPath.isUnixSocket) throws {
-        for name in services.keys.sorted() {
-            for volume in services[name]?.volumes ?? [] {
-                guard case .hostPath(let path) = volume.source, isSocket(path) else { continue }
-                throw UnsupportedSocketMount(service: name, path: path)
+    /// apple/container はマウント元が UNIX ソケットならホストからコンテナへ転送するが、
+    /// その判定はシンボリックリンクをたどらない。/var/run/docker.sock のようなリンクのままだと
+    /// 通常のファイル共有として扱われて VM のマウントに失敗するため、実体のパスに置き換える。
+    public func resolvingSocketMounts(
+        isSocket: (String) -> Bool = HostPath.isUnixSocket,
+        realPath: (String) -> String = HostPath.realPath
+    ) -> ComposeProject {
+        var resolved = self
+        for (name, service) in services {
+            resolved.services[name]?.volumes = service.volumes.map { volume in
+                guard case .hostPath(let path) = volume.source, isSocket(path) else { return volume }
+                var copy = volume
+                copy.source = .hostPath(realPath(path))
+                return copy
             }
         }
+        return resolved
     }
 }

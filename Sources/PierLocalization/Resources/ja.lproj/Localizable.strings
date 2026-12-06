@@ -63,7 +63,6 @@
 "Sandboxes" = "サンドボックス";
 "Service %@ did not become healthy. Services that depend on it were not started." = "サービス %@ が正常になりませんでした。これに依存するサービスは起動していません";
 "Service %@ has no image" = "サービス %@ に image がありません";
-"Service %@ mounts the UNIX socket %@. apple/container cannot share sockets into the VM, so remove this volume (services that expect a Docker daemon will not work)." = "サービス %1$@ が UNIX ソケット %2$@ をマウントしようとしています。apple/container はソケットを VM の中へ共有できないため、このボリュームを外してください（Docker デーモンへの接続を前提にしたサービスは動きません）";
 "Service: %@" = "サービス: %@";
 "Start" = "起動";
 "Startup" = "起動";
