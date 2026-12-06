@@ -10,6 +10,11 @@ public enum ActivityAction: String, Codable, Sendable {
     case writeFile = "write_file"
     case readFile = "read_file"
     case approve, deny
+    // コンテナの操作と同じ create・delete にすると、名前の重なるコンテナの起動履歴と混ざるため分ける
+    case createVolume = "create_volume"
+    case deleteVolume = "delete_volume"
+    case createNetwork = "create_network"
+    case deleteNetwork = "delete_network"
 }
 
 public struct ActivityEvent: Codable, Equatable, Sendable, Identifiable {

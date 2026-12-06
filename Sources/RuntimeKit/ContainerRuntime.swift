@@ -151,6 +151,10 @@ public struct ContainerSummary: Sendable, Equatable {
     public var labels: [String: String]
     /// 実行中のときだけ割り当てられる。
     public var ipv4Address: String?
+    /// マウントしている名前付きボリューム。使用中のボリュームを消さないために使う。
+    public var volumeNames: [String] = []
+    /// 接続しているネットワーク。ネットワークを切ったサンドボックスでは空。
+    public var networkNames: [String] = []
 
     public init(id: String, image: String, status: ContainerStatus, labels: [String: String] = [:], ipv4Address: String? = nil) {
         self.id = id

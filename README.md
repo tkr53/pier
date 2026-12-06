@@ -4,7 +4,7 @@ English | [日本語](README.ja.md)
 
 A macOS dashboard for [apple/container](https://github.com/apple/container), bundled with a Compose-compatible CLI and an MCP server that AI agents can drive.
 
-- **Dashboard**: Lists containers grouped into Compose projects, sandboxes, and others. Start, stop, and delete them, view logs, and watch CPU and memory graphs. The menu bar shows the number of running containers and recent agent activity.
+- **Dashboard**: Lists containers grouped into Compose projects, sandboxes, and others. Start, stop, and delete them, view logs, and watch CPU and memory graphs. Volumes and networks can be listed, created, and deleted, with the containers that use them. The menu bar shows the number of running containers and recent agent activity.
 - **Compose-compatible**: Starts the services in `compose.yaml` in dependency order.
 - **Built for AI agents**: As an MCP server, Pier offers Compose operations and disposable sandboxes. Every CLI, MCP, and GUI operation goes into one activity log, so the dashboard shows who did what.
 
@@ -106,6 +106,7 @@ If you already registered the server with `claude mcp add pier`, remove it with 
 | `list_containers` | List all containers |
 | `compose_up` / `compose_ps` / `compose_down` | Operate a Compose project (given as a YAML string or a file path) |
 | `container_logs` | Tail of the logs (up to 1000 lines) |
+| `list_volumes` / `list_networks` | List volumes and networks with the containers that use them (read-only) |
 | `sandbox_create` | Create a sandbox (default `alpine:latest`, **network blocked by default**) |
 | `sandbox_exec` | Run a command (times out after 60 seconds by default, 600 at most) |
 | `sandbox_write_file` / `sandbox_read_file` | Read and write files (up to 1 MiB, absolute paths only) |
@@ -173,6 +174,7 @@ To add a user-facing string, write it in English in the code and add a Japanese 
 - **Configuration changes**: `up` stores a hash of each container's configuration in a label and recreates only the services whose configuration changed (named volumes are kept; files inside the container are lost).
   - Containers created by an older Pier have no hash and are not recreated. Run `down` once and then `up`.
   - Changing only the source of a `build` service does not change the configuration, so it is neither rebuilt nor recreated.
+- **Deleting volumes and networks**: Ones used by any container, including stopped ones, cannot be deleted (a stopped container could no longer start). The built-in `default` network cannot be deleted. A volume's size shown in the app is its allocated capacity, not the space actually used.
 - **Activity log volume**: Writes to `/etc/hosts` are also logged, so projects with many services add entries on every `up`.
 
 ## License

@@ -35,7 +35,7 @@ let package = Package(
             dependencies: ["PierLocalization", .product(name: "Yams", package: "Yams")]
         ),
         .target(name: "RuntimeKit"),
-        .target(name: "PierCore", dependencies: ["ComposeKit", "RuntimeKit"]),
+        .target(name: "PierCore", dependencies: ["ComposeKit", "PierLocalization", "RuntimeKit"]),
         .target(
             name: "RuntimeXPC",
             dependencies: [
@@ -43,6 +43,7 @@ let package = Package(
                 .product(name: "ContainerAPIClient", package: "container"),
                 .product(name: "ContainerResource", package: "container"),
                 .product(name: "ContainerizationOCI", package: "containerization"),
+                .product(name: "ContainerizationExtras", package: "containerization"),
                 .product(name: "ArgumentParser", package: "swift-argument-parser"),
                 .product(name: "Logging", package: "swift-log"),
             ]
