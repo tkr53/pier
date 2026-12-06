@@ -32,6 +32,12 @@ To launch at login, turn on "Launch at login" in Pier's settings (⌘,).
 
 The CLI ships inside the app at `Pier.app/Contents/Helpers/pier`.
 
+To run it as `pier`, create a symbolic link in a directory on your PATH (it points into the app, so updating the app does not require recreating it).
+
+```bash
+ln -s /Applications/Pier.app/Contents/Helpers/pier ~/.local/bin/pier
+```
+
 ```bash
 pier compose up      # Create and start in dependency order (recreates only services whose configuration changed)
 pier compose ps      # List the project's containers

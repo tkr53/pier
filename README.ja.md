@@ -32,6 +32,12 @@ cp -R dist/Pier.app /Applications/
 
 CLI はアプリ内の `Pier.app/Contents/Helpers/pier` に同梱されています。
 
+`pier` コマンドとして使うには、PATH の通ったディレクトリにシンボリックリンクを作ります（リンク先がアプリ内なので、アプリを更新しても作り直す必要はありません）。
+
+```bash
+ln -s /Applications/Pier.app/Contents/Helpers/pier ~/.local/bin/pier
+```
+
 ```bash
 pier compose up      # 依存順に作成・起動（設定が変わったサービスだけ作り直す）
 pier compose ps      # プロジェクトのコンテナ一覧
