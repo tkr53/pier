@@ -218,7 +218,9 @@ public struct ComposeOrchestrator: Sendable {
                     let existing: String
                     do {
                         existing = String(decoding: try await runtime.readFile(id: container.id, path: Self.hostsPath, maxBytes: Self.maxHostsFileBytes), as: UTF8.self)
-                    } catch ContainerRuntimeError.fileNotFound {
+                    } catch {
+                        // 読み取りは中で head を動かすため、distroless のようにコマンドのないイメージでは失敗する。
+                        // 書き込みは exec を使わずにできるので、元の内容なしで書く（localhost は HostsFile が補う）
                         existing = ""
                     }
                     let merged = HostsFile.merging(existing, entries: entries)
