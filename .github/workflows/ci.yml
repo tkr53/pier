@@ -19,21 +19,18 @@ jobs:
     # Package.swift が macOS 26 と Swift 6.2 を要求する
     runs-on: macos-26
     timeout-minutes: 30
-    env:
-      # 依存の git リポジトリだけをキャッシュする。中身はコミット SHA で検証されるので、
-      # ビルド成果物と違ってキャッシュを書き換えられても実行されるコードは変わらない
-      DEPENDENCY_CACHE_PATH: .build/repositories
-      DEPENDENCY_CACHE_KEY: spm-repositories-${{ runner.os }}-${{ hashFiles('Package.resolved') }}
     steps:
       # 改ざんされたタグを使わないよう、アクションはコミット SHA で固定する
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
+      # 依存の git リポジトリだけをキャッシュする。中身はコミット SHA で検証されるので、
+      # ビルド成果物と違ってキャッシュを書き換えられても実行されるコードは変わらない
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ${{ env.DEPENDENCY_CACHE_PATH }}
-          key: ${{ env.DEPENDENCY_CACHE_KEY }}
+          path: .build/repositories
+          key: spm-repositories-${{ runner.os }}-${{ hashFiles('Package.resolved') }}
 
       - name: Show toolchain
         run: swift --version
@@ -48,5 +45,5 @@ jobs:
       - if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ${{ env.DEPENDENCY_CACHE_PATH }}
-          key: ${{ env.DEPENDENCY_CACHE_KEY }}
+          path: .build/repositories
+          key: spm-repositories-${{ runner.os }}-${{ hashFiles('Package.resolved') }}
