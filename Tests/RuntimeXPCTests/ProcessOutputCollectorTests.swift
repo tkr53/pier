@@ -1,18 +1,18 @@
-import Darwin
 import Foundation
 import Testing
 @testable import RuntimeXPC
 
 @Suite("ProcessOutputCollector")
 struct ProcessOutputCollectorTests {
-    @Test("閉じたファイル記述子から読んでも例外で落とさず、読み終わりとして扱う")
+    @Test("閉じたファイル記述子から読んでも例外で落とさず、読み取りの失敗として返す")
     func readingClosedDescriptorDoesNotCrash() throws {
-        let pipe = Pipe()
-        let descriptor = dup(pipe.fileHandleForReading.fileDescriptor)
-        let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: false)
-        close(descriptor)
+        // 閉じた番号は並行して動く別のテストのパイプに再利用されうるため、決して有効にならない -1 を使う
+        let handle = FileHandle(fileDescriptor: -1, closeOnDealloc: false)
 
-        #expect(ProcessOutputCollector.readChunk(from: handle) == nil)
+        guard case .failure = ProcessOutputCollector.readChunk(from: handle) else {
+            Issue.record("expected a read failure")
+            return
+        }
     }
 
     @Test("書き込み側を閉じるまでの出力を集め、上限を超えた分は切り詰める")
