@@ -75,6 +75,16 @@ struct ComposeVolumeInitializationTests {
         #expect(await recorder.events.contains(.volumeInitialized(volume: "logs_data")))
     }
 
+    @Test("新しいボリュームの空の lost+found を消し、Docker と同じく空のボリュームにする（postgres の initdb が空でないと失敗するため）")
+    func removesEmptyLostAndFound() async throws {
+        let runtime = RecordingRuntime()
+
+        try await ComposeOrchestrator(runtime: runtime, resources: InMemoryResourceRuntime()).up(lokiProject, projectName: "logs")
+
+        let script = try #require(await runtime.execs.first?.command.dropFirst(2).first)
+        #expect(script.hasPrefix(#"rmdir "$1"/lost+found"#))
+    }
+
     @Test("すでにあるボリュームには触らない")
     func leavesExistingVolumeAlone() async throws {
         let runtime = RecordingRuntime()

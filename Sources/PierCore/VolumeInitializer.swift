@@ -10,8 +10,10 @@ struct VolumeInitializer: Sendable {
     static let copyTimeout: Duration = .seconds(300)
     private static let shell = "/bin/sh"
     private static let keepAliveArguments = ["-c", "trap 'exit 0' TERM INT; while :; do sleep 3600 & wait $!; done"]
-    /// $1 がボリューム、$2 がイメージ内のパス。イメージにそのパスがなければ Docker と同じく何もしない（ルートは root のまま）。
-    private static let copyScript = #"if [ -d "$2" ]; then cp -a "$2"/. "$1"/ && chown "$(stat -c %u:%g "$2")" "$1" && chmod "$(stat -c %a "$2")" "$1"; fi"#
+    /// $1 がボリューム、$2 がイメージ内のパス。イメージにそのパスがなければ Docker と同じくコピーしない（ルートは root のまま）。
+    // ext4 のボリュームには lost+found があり、postgres や MySQL は空でないディレクトリの初期化を拒む。
+    // Docker と同じく空にするため、空のときだけ消す（e2fsck は必要になれば作り直す）。消せなくても初期化は続ける
+    private static let copyScript = #"rmdir "$1"/lost+found 2>/dev/null; if [ -d "$2" ]; then cp -a "$2"/. "$1"/ && chown "$(stat -c %u:%g "$2")" "$1" && chmod "$(stat -c %a "$2")" "$1"; fi"#
 
     let runtime: any ContainerRuntime
     let resources: any ResourceRuntime
