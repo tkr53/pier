@@ -29,12 +29,14 @@ struct VolumeItem: Codable {
     let name: String
     let usedBy: [String]
     let capacityBytes: UInt64?
+    let usedBytes: UInt64?
     let createdAt: String
 
     enum CodingKeys: String, CodingKey {
         case name
         case usedBy = "used_by"
         case capacityBytes = "capacity_bytes"
+        case usedBytes = "used_bytes"
         case createdAt = "created_at"
     }
 
@@ -42,6 +44,7 @@ struct VolumeItem: Codable {
         name = info.name
         usedBy = info.usedBy
         capacityBytes = info.summary.capacityBytes
+        usedBytes = info.summary.usedBytes
         createdAt = info.summary.createdAt.formatted(.iso8601)
     }
 }

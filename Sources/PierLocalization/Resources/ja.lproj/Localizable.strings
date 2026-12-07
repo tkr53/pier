@@ -24,6 +24,7 @@
 "CPU (cores)" = "CPU（コア）";
 "Cancel" = "キャンセル";
 "Capacity" = "容量";
+"Used" = "使用量";
 "Container not found" = "コンテナが見つかりません";
 "Could not change the login item: %@" = "ログイン項目を変更できませんでした: %@";
 "Could not load pending approvals: %@" = "承認待ちを読み込めませんでした: %@";

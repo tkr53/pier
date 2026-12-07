@@ -177,7 +177,7 @@ To add a user-facing string, write it in English in the code and add a Japanese 
 - **Configuration changes**: `up` stores a hash of each container's configuration in a label and recreates only the services whose configuration changed (named volumes are kept; files inside the container are lost).
   - Containers created by an older Pier have no hash and are not recreated. Run `down` once and then `up`.
   - Changing only the source of a `build` service does not change the configuration, so it is neither rebuilt nor recreated.
-- **Deleting volumes and networks**: Ones used by any container, including stopped ones, cannot be deleted (a stopped container could no longer start). The built-in `default` network cannot be deleted. A volume's size shown in the app is its allocated capacity, not the space actually used.
+- **Deleting volumes and networks**: Ones used by any container, including stopped ones, cannot be deleted (a stopped container could no longer start). The built-in `default` network cannot be deleted. The app lists each volume's actual disk usage; its capacity (the upper limit of the sparse disk image, 512 GB by default) appears in the volume's details.
 - **Activity log volume**: Writes to `/etc/hosts` are also logged, so projects with many services add entries on every `up`.
 
 ## License

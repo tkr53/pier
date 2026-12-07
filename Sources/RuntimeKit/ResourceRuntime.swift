@@ -18,15 +18,18 @@ public struct VolumeSummary: Sendable, Equatable, Identifiable {
     public var labels: [String: String]
     /// ボリュームに割り当てた容量（疎なディスクイメージの上限）。実際の使用量ではない。
     public var capacityBytes: UInt64?
+    /// ディスクイメージが実際にホストのディスクを使っている量。
+    public var usedBytes: UInt64?
 
     public var id: String { name }
 
-    public init(name: String, driver: String = "local", createdAt: Date, labels: [String: String] = [:], capacityBytes: UInt64? = nil) {
+    public init(name: String, driver: String = "local", createdAt: Date, labels: [String: String] = [:], capacityBytes: UInt64? = nil, usedBytes: UInt64? = nil) {
         self.name = name
         self.driver = driver
         self.createdAt = createdAt
         self.labels = labels
         self.capacityBytes = capacityBytes
+        self.usedBytes = usedBytes
     }
 }
 
