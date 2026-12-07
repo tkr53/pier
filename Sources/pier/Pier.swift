@@ -81,6 +81,8 @@ func printEvent(_ event: ComposeEvent) {
     case .waitingUntilHealthy(let service): print("… \(service)  " + String(localized: "waiting until healthy", bundle: .pierLocalized))
     case .healthy(let service): print("✔ \(service)  " + String(localized: "healthy", bundle: .pierLocalized))
     case .hostsUpdateFailed(let id, let reason): print("⚠ \(id)  " + String(localized: "could not update /etc/hosts: \(reason)", bundle: .pierLocalized))
+    case .volumeInitialized(let volume): print("✚ \(volume)  " + String(localized: "volume initialized from the image", bundle: .pierLocalized))
+    case .volumeInitializationFailed(let volume, let reason): print("⚠ \(volume)  " + String(localized: "could not initialize the volume from the image: \(reason)", bundle: .pierLocalized))
     }
 }
 
@@ -91,7 +93,7 @@ extension Compose {
 
         func run() async throws {
             let projectName = try options.resolveProjectName()
-            let orchestrator = ComposeOrchestrator(runtime: makeCLIRuntime(), builder: ContainerCLIImageBuilder())
+            let orchestrator = ComposeOrchestrator(runtime: makeCLIRuntime(), builder: ContainerCLIImageBuilder(), resources: makeCLIResourceRuntime())
             let project = try options.loadProject()
             try await orchestrator.up(project, projectName: projectName) { printEvent($0) }
         }
@@ -127,6 +129,10 @@ extension Compose {
 /// 人が操作した記録もエージェントの操作と同じログに流し、GUIで並べて見られるようにする。
 func makeCLIRuntime() -> any ContainerRuntime {
     ActivityRecordingRuntime(base: XPCContainerRuntime(), log: FileActivityLog(), actor: .cli)
+}
+
+func makeCLIResourceRuntime() -> any ResourceRuntime {
+    ActivityRecordingResourceRuntime(base: XPCResourceRuntime(), log: FileActivityLog(), actor: .cli)
 }
 
 extension ComposeError: CustomStringConvertible {

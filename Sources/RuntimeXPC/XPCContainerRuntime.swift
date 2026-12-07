@@ -204,7 +204,11 @@ public struct XPCContainerRuntime: ContainerRuntime {
     }
 
     static func processArguments(for spec: ContainerSpec) -> [String] {
-        spec.environment.sorted { $0.key < $1.key }.flatMap { ["--env", "\($0.key)=\($0.value)"] }
+        var arguments = spec.environment.sorted { $0.key < $1.key }.flatMap { ["--env", "\($0.key)=\($0.value)"] }
+        if let user = spec.user {
+            arguments += ["--user", user]
+        }
+        return arguments
     }
 
     static func managementArguments(for spec: ContainerSpec) -> [String] {
