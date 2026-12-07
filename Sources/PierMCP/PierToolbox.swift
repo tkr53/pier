@@ -20,7 +20,7 @@ public struct PierToolbox: Sendable {
     public init(runtime: any ContainerRuntime, resources: (any ResourceRuntime)? = nil, approver: any ApprovalProvider = ApprovalChain([])) {
         self.runtime = runtime
         self.resources = resources
-        self.orchestrator = ComposeOrchestrator(runtime: runtime)
+        self.orchestrator = ComposeOrchestrator(runtime: runtime, resources: resources)
         self.sandboxes = SandboxManager(runtime: runtime)
         self.approver = approver
     }

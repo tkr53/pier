@@ -37,6 +37,9 @@ public enum ComposeEvent: Sendable, Equatable {
     case healthy(service: String)
     /// /etc/hosts を書けなかった。名前解決は DNS（登録済みなら）か次の更新に任せ、起動は続ける。
     case hostsUpdateFailed(containerID: String, reason: String)
+    case volumeInitialized(volume: String)
+    /// 新しいボリュームにイメージの中身を写せなかった。ボリュームは空（root 所有）のまま起動を続ける。
+    case volumeInitializationFailed(volume: String, reason: String)
 }
 
 public struct ComposeOrchestrator: Sendable {
@@ -45,11 +48,19 @@ public struct ComposeOrchestrator: Sendable {
 
     private let runtime: any ContainerRuntime
     private let builder: (any ImageBuilder)?
+    /// nil なら新しい名前付きボリュームの初期化をしない（作成は apple/container に任せる）。
+    private let resources: (any ResourceRuntime)?
     private let sleep: Sleeper
 
-    public init(runtime: any ContainerRuntime, builder: (any ImageBuilder)? = nil, sleep: @escaping Sleeper = { try await Task.sleep(for: $0) }) {
+    public init(
+        runtime: any ContainerRuntime,
+        builder: (any ImageBuilder)? = nil,
+        resources: (any ResourceRuntime)? = nil,
+        sleep: @escaping Sleeper = { try await Task.sleep(for: $0) }
+    ) {
         self.runtime = runtime
         self.builder = builder
+        self.resources = resources
         self.sleep = sleep
     }
 
@@ -302,6 +313,9 @@ public struct ComposeOrchestrator: Sendable {
             if let build, let builder {
                 try await builder.build(build, tag: spec.image)
                 await onEvent(.built(service: serviceName, tag: spec.image))
+            }
+            if let resources {
+                try await VolumeInitializer(runtime: runtime, resources: resources).initializeNewVolumes(for: spec, onEvent: onEvent)
             }
             try await runtime.create(spec)
             await onEvent(isRecreating ? .recreated(service: serviceName, containerID: spec.id) : .created(service: serviceName, containerID: spec.id))

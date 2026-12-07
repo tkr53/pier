@@ -26,4 +26,13 @@ struct ManagementArgumentsTests {
         #expect(arguments.joined(separator: " ").contains("--network none"))
         #expect(!arguments.contains { $0.contains("alias=") })
     }
+
+    @Test("user を指定したときだけ --user を付け、指定しなければイメージの USER に任せる")
+    func addsUserOnlyWhenSpecified() {
+        var spec = ContainerSpec(id: "logs-loki-volume-init", image: "grafana/loki:3.4.0")
+        #expect(!XPCContainerRuntime.processArguments(for: spec).contains("--user"))
+
+        spec.user = "0"
+        #expect(XPCContainerRuntime.processArguments(for: spec).joined(separator: " ").contains("--user 0"))
+    }
 }

@@ -103,6 +103,8 @@ public struct ContainerSpec: Sendable, Equatable {
     public var networkAliases: [String] = []
     /// resolv.conf の search。短いサービス名を networkAliases で引けるようにする。
     public var dnsSearchDomains: [String] = []
+    /// nil ならイメージの USER で動かす。
+    public var user: String?
 
     public init(
         id: String,
