@@ -13,8 +13,8 @@ struct VolumesView: View {
             Table(model.volumes, selection: $selection) {
                 TableColumn("Name") { Text($0.name).monospaced() }.width(min: 160, ideal: 240)
                 TableColumn("Used by") { UsageText(containers: $0.usedBy) }
-                TableColumn("Capacity") { volume in
-                    Text(volume.summary.capacityBytes.map { $0.formatted(.byteCount(style: .binary)) } ?? "-").monospacedDigit()
+                TableColumn("Used") { volume in
+                    Text(Self.formatBytes(volume.summary.usedBytes)).monospacedDigit()
                 }
                 .width(90)
                 TableColumn("Created") { Text($0.summary.createdAt, format: .dateTime.year().month().day().hour().minute()) }.width(140)
@@ -28,6 +28,7 @@ struct VolumesView: View {
                 Divider()
                 ResourceDetail(usedBy: volume.usedBy, labels: volume.summary.labels) {
                     LabeledContent("Driver", value: volume.summary.driver)
+                    LabeledContent("Capacity", value: Self.formatBytes(volume.summary.capacityBytes))
                 }
             }
         }
@@ -51,6 +52,10 @@ struct VolumesView: View {
 
     private var isConfirmingDelete: Binding<Bool> {
         Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })
+    }
+
+    private static func formatBytes(_ bytes: UInt64?) -> String {
+        bytes.map { $0.formatted(.byteCount(style: .binary)) } ?? "-"
     }
 }
 

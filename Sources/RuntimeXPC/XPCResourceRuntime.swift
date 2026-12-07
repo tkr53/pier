@@ -13,9 +13,23 @@ public struct XPCResourceRuntime: ResourceRuntime {
 
     public func listVolumes() async throws -> [VolumeSummary] {
         try await ClientVolume.list().map { volume in
-            VolumeSummary(name: volume.name, driver: volume.driver, createdAt: volume.creationDate, labels: volume.labels, capacityBytes: volume.sizeInBytes)
+            VolumeSummary(
+                name: volume.name,
+                driver: volume.driver,
+                createdAt: volume.creationDate,
+                labels: volume.labels,
+                capacityBytes: volume.sizeInBytes,
+                usedBytes: Self.usedBytes(ofImageAt: volume.source)
+            )
         }
         .sorted { $0.name < $1.name }
+    }
+
+    /// ボリュームは上限サイズの疎なイメージなので、ファイルの大きさではなく割り当て済みのブロック量を読む。
+    /// 使用量は表示用で一覧を止めるほどではないため、読めなければ nil にする。
+    static func usedBytes(ofImageAt path: String) -> UInt64? {
+        let values = try? URL(filePath: path).resourceValues(forKeys: [.totalFileAllocatedSizeKey])
+        return values?.totalFileAllocatedSize.map(UInt64.init)
     }
 
     public func createVolume(name: String, labels: [String: String]) async throws {
