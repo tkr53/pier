@@ -141,18 +141,20 @@ public struct XPCContainerRuntime: ContainerRuntime {
 
     /// XPC を通ると止まっていたことが型でなく文章にしか残らないため、文章とコンテナの状態の両方を見る。
     /// 状態だけでは足りない。止まった直後は一覧がまだ running を返すことがある。
+    /// 止まっていると扱うと書き込みの失敗を見逃すので、どちらも確かなときだけにする（停止中・不明は含めない）。
     private func isStopped(id: String, after error: any Error) async -> Bool {
-        if Self.indicatesNotRunning(error) { return true }
+        if Self.indicatesNotRunning(error, id: id) { return true }
         do {
-            return try await client.get(id: id).status != .running
+            return try await client.get(id: id).status == .stopped
         } catch {
             log.warning("could not check whether the container is running", metadata: ["id": "\(id)", "error": "\(error)"])
             return false
         }
     }
 
-    static func indicatesNotRunning(_ error: any Error) -> Bool {
-        String(describing: error).contains("is not running")
+    /// 書き込み先のパスはエージェントが決められ、エラーの文章に混ざるため、apiserver の言い回しと ID まで合わせる。
+    static func indicatesNotRunning(_ error: any Error, id: String) -> Bool {
+        String(describing: error).contains(#"invalidState: "container \#(id) is not running""#)
     }
 
     /// copyOutはファイル全体をホストへ転送するため、/dev/zero などを指定されるとホストのディスクを使い切る。
