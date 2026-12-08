@@ -131,7 +131,28 @@ public struct XPCContainerRuntime: ContainerRuntime {
         let temporaryURL = FileManager.default.temporaryDirectory.appendingPathComponent("pier-\(UUID().uuidString)")
         try contents.write(to: temporaryURL, options: .withoutOverwriting)
         defer { try? FileManager.default.removeItem(at: temporaryURL) }
-        try await client.copyIn(id: id, source: temporaryURL.path, destination: path, createParents: true)
+        do {
+            try await client.copyIn(id: id, source: temporaryURL.path, destination: path, createParents: true)
+        } catch {
+            if await isStopped(id: id, after: error) { throw ContainerRuntimeError.notRunning(id: id) }
+            throw error
+        }
+    }
+
+    /// XPC を通ると止まっていたことが型でなく文章にしか残らないため、文章とコンテナの状態の両方を見る。
+    /// 状態だけでは足りない。止まった直後は一覧がまだ running を返すことがある。
+    private func isStopped(id: String, after error: any Error) async -> Bool {
+        if Self.indicatesNotRunning(error) { return true }
+        do {
+            return try await client.get(id: id).status != .running
+        } catch {
+            log.warning("could not check whether the container is running", metadata: ["id": "\(id)", "error": "\(error)"])
+            return false
+        }
+    }
+
+    static func indicatesNotRunning(_ error: any Error) -> Bool {
+        String(describing: error).contains("is not running")
     }
 
     /// copyOutはファイル全体をホストへ転送するため、/dev/zero などを指定されるとホストのディスクを使い切る。
