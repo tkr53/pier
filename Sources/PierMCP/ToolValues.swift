@@ -169,9 +169,6 @@ struct EventInfo: Codable {
         case .built(let service, let tag): (action, container, self.service) = ("built", tag, service)
         case .waitingUntilHealthy(let service): (action, container, self.service) = ("waiting_until_healthy", service, service)
         case .healthy(let service): (action, container, self.service) = ("healthy", service, service)
-        case .hostsUpdateFailed(let id, let reason):
-            (action, container, service) = ("hosts_update_failed", id, nil)
-            message = reason
         case .volumeInitialized(let volume): (action, container, service) = ("volume_initialized", volume, nil)
         case .volumeInitializationFailed(let volume, let reason):
             (action, container, service) = ("volume_initialization_failed", volume, nil)

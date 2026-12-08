@@ -67,6 +67,7 @@ Supported keys:
 - Services can reach each other by service name.
   - If the `pier` domain is registered, each service gets a DNS alias `<service>.<project>.pier`, and thanks to the search domain the short service name resolves from the moment the container starts.
   - Pier also writes each container's `/etc/hosts` (the only mechanism when the domain is not registered; because it is written after startup, connections made right after startup may fail).
+  - If `/etc/hosts` cannot be written in a running container, `up` fails without starting the later services, because that container could keep stale name-to-IP lines. When the app restarts a service (`restart:`) and the write fails, the failure is recorded in the activity log as `update_hosts`.
 
 ```bash
 sudo container system dns create pier

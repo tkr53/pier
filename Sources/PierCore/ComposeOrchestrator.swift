@@ -23,6 +23,18 @@ public enum ComposeError: Error, Equatable {
     case buildNotAllowed(service: String)
     case missingHealthcheck(service: String, dependent: String)
     case unhealthy(service: String)
+    /// 動いているコンテナに古い「名前 → IP」の行が残り、IP が使い回されると別のコンテナに届くため、成功にはしない。
+    case hostsUpdateFailed(failures: [HostsUpdateFailure])
+}
+
+public struct HostsUpdateFailure: Sendable, Equatable {
+    public var containerID: String
+    public var reason: String
+
+    public init(containerID: String, reason: String) {
+        self.containerID = containerID
+        self.reason = reason
+    }
 }
 
 public enum ComposeEvent: Sendable, Equatable {
@@ -35,8 +47,6 @@ public enum ComposeEvent: Sendable, Equatable {
     case built(service: String, tag: String)
     case waitingUntilHealthy(service: String)
     case healthy(service: String)
-    /// /etc/hosts を書けなかった。名前解決は DNS（登録済みなら）か次の更新に任せ、起動は続ける。
-    case hostsUpdateFailed(containerID: String, reason: String)
     case volumeInitialized(volume: String)
     /// 新しいボリュームにイメージの中身を写せなかった。ボリュームは空（root 所有）のまま起動を続ける。
     case volumeInitializationFailed(volume: String, reason: String)
@@ -111,7 +121,7 @@ public struct ComposeOrchestrator: Sendable {
                 try await group.waitForAll()
             }
             // 次の段のサービスが起動直後に依存先を名前で引けるよう、段ごとに書き直す
-            try await updateHosts(projectName: projectName, onEvent: onEvent)
+            try await updateHosts(projectName: projectName)
             try await waitUntilHealthy(stage.filter(healthGated(by: project).contains), in: project, specs: specs, onEvent: onEvent)
         }
     }
@@ -224,11 +234,11 @@ public struct ComposeOrchestrator: Sendable {
 
     /// apple/container には --add-host もサービス名の DNS もないため、各コンテナの /etc/hosts に直接書く。
     /// 再起動で IP が変わったときに、プロジェクト内の全コンテナの /etc/hosts を書き直す。
-    public func refreshHosts(projectName: String, onEvent: @escaping EventHandler = { _ in }) async throws {
-        try await updateHosts(projectName: projectName, onEvent: onEvent)
+    public func refreshHosts(projectName: String) async throws {
+        try await updateHosts(projectName: projectName)
     }
 
-    private func updateHosts(projectName: String, onEvent: @escaping EventHandler) async throws {
+    private func updateHosts(projectName: String) async throws {
         let running = try await ps(projectName: projectName).filter { $0.status == .running }
         let entries = running.compactMap { container -> (service: String, address: String)? in
             guard let service = container.labels[ComposeLabel.service], let address = container.ipv4Address else { return nil }
@@ -236,9 +246,9 @@ public struct ComposeOrchestrator: Sendable {
         }
         .sorted { $0.service < $1.service }
 
-        await withTaskGroup(of: Void.self) { group in
+        let failures = await withTaskGroup(of: HostsUpdateFailure?.self) { group in
             for container in running {
-                group.addTask {
+                group.addTask { () -> HostsUpdateFailure? in
                     let existing: String
                     do {
                         existing = String(decoding: try await runtime.readFile(id: container.id, path: Self.hostsPath, maxBytes: Self.maxHostsFileBytes), as: UTF8.self)
@@ -248,19 +258,26 @@ public struct ComposeOrchestrator: Sendable {
                         existing = ""
                     }
                     let merged = HostsFile.merging(existing, entries: entries)
-                    guard merged != existing else { return }
+                    guard merged != existing else { return nil }
                     do {
                         try await runtime.writeFile(id: container.id, path: Self.hostsPath, contents: Data(merged.utf8))
                     } catch ContainerRuntimeError.notRunning {
                         // 一覧を取った後に止まったコンテナには書けない。起動し直せば Pier が書き直すので飛ばす
                         // （止まった直後は一覧がまだ running を返すことがあり、一覧での確かめ直しは当てにならない）
-                        return
+                        return nil
                     } catch {
-                        // 名前は DNS（登録済みなら）でも引け、次の段や再起動の時にも書き直すので、起動全体は止めずに知らせる
-                        await onEvent(.hostsUpdateFailed(containerID: container.id, reason: String(describing: error)))
+                        // 1つの失敗で残りを止めると、書けたはずのコンテナまで古い行のままになるので、全部試してからまとめて返す
+                        return HostsUpdateFailure(containerID: container.id, reason: String(describing: error))
                     }
+                    return nil
                 }
             }
+            return await group.reduce(into: [HostsUpdateFailure]()) { failures, failure in
+                if let failure { failures.append(failure) }
+            }
+        }
+        guard failures.isEmpty else {
+            throw ComposeError.hostsUpdateFailed(failures: failures.sorted { $0.containerID < $1.containerID })
         }
     }
 

@@ -115,11 +115,6 @@ struct ComposeHostsTests {
         func stats(id: String) async throws -> ContainerMetrics { try await inner.stats(id: id) }
     }
 
-    actor EventRecorder {
-        private(set) var events: [ComposeEvent] = []
-        func record(_ event: ComposeEvent) { events.append(event) }
-    }
-
     private let twoServices = ComposeProject(services: [
         "db": ComposeService(image: "postgres"),
         "web": ComposeService(image: "nginx"),
@@ -128,27 +123,27 @@ struct ComposeHostsTests {
     @Test("一覧で動いていても書き込み時に止まっていたコンテナは飛ばし、他のコンテナは書き込む")
     func skipsContainerThatStoppedBeforeWrite() async throws {
         let runtime = FailingHostsWriteRuntime(failingID: "p-db", writeError: ContainerRuntimeError.notRunning(id: "p-db"))
-        let recorder = EventRecorder()
 
-        try await ComposeOrchestrator(runtime: runtime).up(twoServices, projectName: "p") { await recorder.record($0) }
+        try await ComposeOrchestrator(runtime: runtime).up(twoServices, projectName: "p")
 
         let contents = String(decoding: try await runtime.inner.readFile(id: "p-web", path: "/etc/hosts", maxBytes: 65_536), as: UTF8.self)
         #expect(contents.contains(" db"))
-        let warnings = await recorder.events.filter { if case .hostsUpdateFailed = $0 { true } else { false } }
-        #expect(warnings.isEmpty)
     }
 
-    @Test("/etc/hosts の書き込みに失敗しても up は止めず、警告のイベントを出す")
-    func warnsWhenHostsWriteFails() async throws {
+    @Test("動いているコンテナの /etc/hosts を書けなければ、他のコンテナを書き終えてから up を失敗させ、次の段は起動しない")
+    func failsUpWhenHostsWriteFails() async throws {
         struct CopyFailed: Error, CustomStringConvertible { var description: String { "copy failed" } }
         let runtime = FailingHostsWriteRuntime(failingID: "p-db", writeError: CopyFailed())
-        let recorder = EventRecorder()
+        var project = twoServices
+        project.services["worker"] = ComposeService(image: "alpine", dependsOn: ["web"])
 
-        try await ComposeOrchestrator(runtime: runtime).up(twoServices, projectName: "p") { await recorder.record($0) }
+        await #expect(throws: ComposeError.hostsUpdateFailed(failures: [HostsUpdateFailure(containerID: "p-db", reason: "copy failed")])) {
+            try await ComposeOrchestrator(runtime: runtime).up(project, projectName: "p")
+        }
 
-        #expect(await recorder.events.contains(.hostsUpdateFailed(containerID: "p-db", reason: "copy failed")))
         let contents = String(decoding: try await runtime.inner.readFile(id: "p-web", path: "/etc/hosts", maxBytes: 65_536), as: UTF8.self)
         #expect(contents.contains(" db"))
+        #expect(try await runtime.list().contains { $0.id == "p-worker" } == false)
     }
 
     @Test("各サービスにプロジェクトごとの DNS の別名と検索ドメインを付け、DNS に使えない名前には付けない")
