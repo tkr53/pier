@@ -105,7 +105,7 @@
 "created" = "作成";
 "deleted" = "削除";
 "healthy" = "正常";
-"could not update /etc/hosts: %@" = "/etc/hosts を更新できませんでした: %@";
+"Could not update /etc/hosts in %@. These containers may still map service names to old IP addresses, and services in later stages were not started. Check the containers and run up again." = "%@ の /etc/hosts を更新できませんでした。これらのコンテナではサービス名が古い IP アドレスを指している可能性があり、後の段のサービスは起動していません。コンテナを確かめてから up し直してください";
 "volume initialized from the image" = "イメージの内容でボリュームを初期化";
 "could not initialize the volume from the image: %@" = "イメージの内容でボリュームを初期化できませんでした: %@";
 "recreated because its configuration changed" = "設定の変更により作り直し";

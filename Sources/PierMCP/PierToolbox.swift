@@ -172,6 +172,9 @@ struct ToolFailure: Error {
             return "Volume \(volume) is used by \(services.joined(separator: ", ")). Apple's container runtime can attach a named volume to only one running container; give each service its own volume."
         case ComposeError.relativeHostPath(let service, let path):
             return "Service \(service) mounts the relative host path \(path), which cannot be resolved here. Use a named volume instead."
+        case ComposeError.hostsUpdateFailed(let failures):
+            let list = failures.map { "\($0.containerID) (\($0.reason))" }.joined(separator: ", ")
+            return "Could not update /etc/hosts in \(list). These containers may still map service names to old IP addresses, and services in later stages were not started. Check them with container_logs, then run compose_up again."
         case ContainerRuntimeError.notRunning(let id):
             return "Container \"\(id)\" is not running."
         case ContainerRuntimeError.fileNotFound(_, let path):

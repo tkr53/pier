@@ -80,7 +80,6 @@ func printEvent(_ event: ComposeEvent) {
     case .built(let service, let tag): print("⚒ \(service)  " + String(localized: "built", bundle: .pierLocalized) + "  (\(tag))")
     case .waitingUntilHealthy(let service): print("… \(service)  " + String(localized: "waiting until healthy", bundle: .pierLocalized))
     case .healthy(let service): print("✔ \(service)  " + String(localized: "healthy", bundle: .pierLocalized))
-    case .hostsUpdateFailed(let id, let reason): print("⚠ \(id)  " + String(localized: "could not update /etc/hosts: \(reason)", bundle: .pierLocalized))
     case .volumeInitialized(let volume): print("✚ \(volume)  " + String(localized: "volume initialized from the image", bundle: .pierLocalized))
     case .volumeInitializationFailed(let volume, let reason): print("⚠ \(volume)  " + String(localized: "could not initialize the volume from the image: \(reason)", bundle: .pierLocalized))
     }
@@ -152,6 +151,8 @@ extension ComposeError: CustomStringConvertible {
             String(localized: "Service \(service) did not become healthy. Services that depend on it were not started.", bundle: .pierLocalized)
         case .sharedNamedVolume(let volume, let services):
             String(localized: "Volume \(volume) is shared by \(services.joined(separator: ", ")). In apple/container a named volume can be attached to only one container at a time, so give each service its own volume.", bundle: .pierLocalized)
+        case .hostsUpdateFailed(let failures):
+            String(localized: "Could not update /etc/hosts in \(failures.map { "\($0.containerID) (\($0.reason))" }.joined(separator: ", ")). These containers may still map service names to old IP addresses, and services in later stages were not started. Check the containers and run up again.", bundle: .pierLocalized)
         }
     }
 }

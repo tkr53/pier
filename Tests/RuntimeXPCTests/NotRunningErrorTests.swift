@@ -1,0 +1,35 @@
+import Foundation
+import Testing
+@testable import RuntimeXPC
+
+@Suite("止まっていたことを示すエラーの判定")
+struct NotRunningErrorTests {
+    struct FlattenedError: Error, CustomStringConvertible {
+        let description: String
+    }
+
+    @Test("XPC で原因が文章になったコピーの失敗から、止まっていたことを読み取る")
+    func detectsNotRunningCause() {
+        // apple/container 1.7.1 で、終わったばかりのコンテナに copyIn したときに実際に返ってきた文章
+        let error = FlattenedError(description: #"internalError: "failed to copy into container shop-migrate" (cause: "invalidState: "container shop-migrate is not running"")"#)
+
+        #expect(XPCContainerRuntime.indicatesNotRunning(error, id: "shop-migrate"))
+    }
+
+    @Test("ほかの理由の失敗は止まっていたとみなさない")
+    func ignoresOtherFailures() {
+        let error = FlattenedError(description: #"internalError: "failed to copy into container shop-db" (cause: "permission denied")"#)
+
+        #expect(!XPCContainerRuntime.indicatesNotRunning(error, id: "shop-db"))
+    }
+
+    @Test("書き込み先のパスなどに同じ言葉が入っていても、apiserver の言い回しと ID が合わなければ止まっていたとみなさない")
+    func ignoresPhraseOutsideDaemonMessage() {
+        // sandbox_write_file の書き込み先はエージェントが決めるので、エラーの文章に任意の文字列が混ざりうる
+        let error = FlattenedError(description: #"internalError: "failed to copy /work/is not running into container sbx-1" (cause: "permission denied")"#)
+        let otherContainer = FlattenedError(description: #"internalError: "failed to copy" (cause: "invalidState: "container sbx-2 is not running"")"#)
+
+        #expect(!XPCContainerRuntime.indicatesNotRunning(error, id: "sbx-1"))
+        #expect(!XPCContainerRuntime.indicatesNotRunning(otherContainer, id: "sbx-1"))
+    }
+}

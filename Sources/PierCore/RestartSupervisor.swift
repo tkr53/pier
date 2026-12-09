@@ -101,6 +101,14 @@ public actor RestartSupervisor {
         for project in projects.sorted() {
             do {
                 try await orchestrator.refreshHosts(projectName: project)
+            } catch ComposeError.hostsUpdateFailed(let failures) {
+                // 常駐の GUI が毎回の更新で投げると一覧の更新まで止まり、バナーも次の更新で消えるので、ログに残して続ける
+                for failure in failures {
+                    await activityLog.append(ActivityEvent(
+                        actor: .gui, action: .updateHosts, target: failure.containerID,
+                        detail: "/etc/hosts", isSuccess: false, errorMessage: failure.reason
+                    ))
+                }
             } catch {
                 firstError = firstError ?? error
             }

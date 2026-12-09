@@ -15,6 +15,7 @@ public enum ActivityAction: String, Codable, Sendable {
     case deleteVolume = "delete_volume"
     case createNetwork = "create_network"
     case deleteNetwork = "delete_network"
+    case updateHosts = "update_hosts"
 }
 
 public struct ActivityEvent: Codable, Equatable, Sendable, Identifiable {

@@ -169,4 +169,23 @@ struct RestartSupervisorTests {
 
         #expect(await runtime.startCount == 1)
     }
+
+    @Test("起動し直した後に /etc/hosts を書けなければ、失敗を操作ログに残し、再起動そのものは成功として返す")
+    func recordsHostsUpdateFailureAfterRestart() async throws {
+        struct CopyFailed: Error, CustomStringConvertible { var description: String { "copy failed" } }
+        let runtime = ComposeHostsTests.FailingHostsWriteRuntime(failingID: "api", writeError: CopyFailed())
+        try await runtime.create(ContainerSpec(id: "api", image: "nginx", labels: [
+            ComposeLabel.project: "shop", ComposeLabel.service: "api", ComposeLabel.restart: "always",
+        ]))
+        let log = await makeStartedLog("api")
+        let supervisor = RestartSupervisor(runtime: runtime, activityLog: log, now: TestClock().now)
+
+        let restarted = try await supervisor.restartExited()
+
+        #expect(restarted == ["api"])
+        let failures = await log.events.filter { $0.action == .updateHosts }
+        #expect(failures.map(\.target) == ["api"])
+        #expect(failures.first?.isSuccess == false)
+        #expect(failures.first?.errorMessage == "copy failed")
+    }
 }
