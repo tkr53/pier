@@ -16,6 +16,16 @@ struct NotRunningErrorTests {
         #expect(XPCContainerRuntime.indicatesNotRunning(error, id: "shop-migrate"))
     }
 
+    @Test("apiserver がまだ動いていると思っている間に、中のランタイムが先に断った失敗も止まっていたとみなす")
+    func detectsRuntimeNotRunningCause() {
+        // apple/container 1.7.1 で、すぐ終わるサービスに /etc/hosts を書いたときに実際に返ってきた文章
+        let error = FlattenedError(description: #"internalError: "failed to copy into container c14ok-quick" (cause: "internalError: "failed to copy into container c14ok-quick (cause: "invalidState: "cannot copyIn: container is not running"")"")"#)
+        let otherContainer = FlattenedError(description: #"internalError: "failed to copy into container sbx-2" (cause: "internalError: "failed to copy into container sbx-2 (cause: "invalidState: "cannot copyIn: container is not running"")"")"#)
+
+        #expect(XPCContainerRuntime.indicatesNotRunning(error, id: "c14ok-quick"))
+        #expect(!XPCContainerRuntime.indicatesNotRunning(otherContainer, id: "sbx-1"))
+    }
+
     @Test("ほかの理由の失敗は止まっていたとみなさない")
     func ignoresOtherFailures() {
         let error = FlattenedError(description: #"internalError: "failed to copy into container shop-db" (cause: "permission denied")"#)
