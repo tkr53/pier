@@ -129,6 +129,21 @@ struct ComposeNetworkOrchestratorTests {
         }
     }
 
+    @Test("既存の自分のネットワークと internal の指定が違えば、黙って使わずに失敗する")
+    func rejectsInternalMismatch() async throws {
+        let runtime = InMemoryContainerRuntime()
+        let resources = InMemoryResourceRuntime()
+        let orchestrator = ComposeOrchestrator(runtime: runtime, resources: resources)
+        var project = frontBackProject()
+        try await orchestrator.up(project, projectName: "shop")
+
+        project.networks["front"] = ComposeNetwork(isInternal: true)
+
+        await #expect(throws: ComposeError.networkSettingsChanged(network: "shop_front")) {
+            try await orchestrator.up(project, projectName: "shop")
+        }
+    }
+
     @Test("/etc/hosts には同じネットワークにいるサービスだけを、共通のネットワーク上の IP と別名で書く")
     func writesHostsPerSharedNetwork() async throws {
         let runtime = InMemoryContainerRuntime()

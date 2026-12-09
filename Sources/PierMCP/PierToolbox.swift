@@ -193,6 +193,8 @@ struct ToolFailure: Error {
             return "The project needs \(count) networks, but agents may create at most \(limit) per project. Merge networks that do not need to be separated."
         case ComposeError.externalNetworkNotAllowed(let network):
             return "Agents cannot attach containers to the existing network \(network) (external: true), because it may connect to containers the user keeps separate. Remove external: true so the project creates its own network."
+        case ComposeError.networkSettingsChanged(let network):
+            return "Network \(network) already exists with a different internal setting. Run compose_down for this project, then compose_up again to recreate it."
         case ComposeError.networkManagementUnavailable:
             return "Networks cannot be created here."
         case ContainerRuntimeError.notRunning(let id):

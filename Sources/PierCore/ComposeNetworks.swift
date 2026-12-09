@@ -53,8 +53,13 @@ extension ComposeOrchestrator {
         }
         for key in ownedKeys {
             let name = networkNames[key]!
-            if let found = existing[name], found.labels[ComposeLabel.project] != projectName {
+            guard let found = existing[name] else { continue }
+            if found.labels[ComposeLabel.project] != projectName {
                 throw ComposeError.networkNameConflict(network: name)
+            }
+            // つながったコンテナがあると作り直せないので、down からやり直してもらう
+            if found.isInternal != (project.networks[key]?.isInternal ?? false) {
+                throw ComposeError.networkSettingsChanged(network: name)
             }
         }
         for key in ownedKeys where existing[networkNames[key]!] == nil {

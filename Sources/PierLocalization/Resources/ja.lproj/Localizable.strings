@@ -122,3 +122,4 @@
 "The project needs %lld networks, but at most %lld are allowed." = "このプロジェクトにはネットワークが %1$lld 個必要ですが、作れるのは %2$lld 個までです";
 "Networks cannot be created here." = "ここではネットワークを作れません";
 "Attaching to the existing network %@ (external: true) is not allowed here." = "ここでは既存のネットワーク %@（external: true）にはつなげません";
+"Network %@ already exists with a different internal setting. Run down, then up again to recreate it." = "ネットワーク %@ は internal の設定が違う状態ですでにあります。down してから up し直すと作り直します";

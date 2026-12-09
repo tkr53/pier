@@ -36,6 +36,8 @@ public enum ComposeError: Error, Equatable {
     case networkNameConflict(network: String)
     case tooManyNetworks(count: Int, limit: Int)
     case externalNetworkNotAllowed(network: String)
+    /// 既存のネットワークと internal の指定が違う。そのまま使うと、外に出られないはずのサービスが出られてしまう。
+    case networkSettingsChanged(network: String)
     /// ネットワークを作る手段を渡されていない。
     case networkManagementUnavailable
 }

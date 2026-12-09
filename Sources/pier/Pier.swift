@@ -169,6 +169,8 @@ extension ComposeError: CustomStringConvertible {
             String(localized: "The project needs \(count) networks, but at most \(limit) are allowed.", bundle: .pierLocalized)
         case .externalNetworkNotAllowed(let network):
             String(localized: "Attaching to the existing network \(network) (external: true) is not allowed here.", bundle: .pierLocalized)
+        case .networkSettingsChanged(let network):
+            String(localized: "Network \(network) already exists with a different internal setting. Run down, then up again to recreate it.", bundle: .pierLocalized)
         case .networkManagementUnavailable:
             String(localized: "Networks cannot be created here.", bundle: .pierLocalized)
         }
