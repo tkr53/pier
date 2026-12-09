@@ -3,6 +3,7 @@ import Foundation
 public enum ApprovalKind: String, Codable, Sendable {
     case networkSandbox = "network_sandbox"
     case readUnmanagedLogs = "read_unmanaged_logs"
+    case modifyUserProject = "modify_user_project"
 }
 
 public struct ApprovalRequest: Codable, Sendable, Equatable, Identifiable {

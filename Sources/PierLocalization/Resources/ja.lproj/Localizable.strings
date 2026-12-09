@@ -69,6 +69,9 @@
 "Path to the Compose file (searched for in the current directory if omitted)" = "Compose ファイルのパス（省略時はカレントディレクトリから探す）";
 "Project name (defaults to the name of the directory containing the Compose file)" = "プロジェクト名（省略時は Compose ファイルのあるディレクトリ名）";
 "Quit" = "終了";
+"Change a Compose project not created by an agent" = "エージェントが作っていない Compose プロジェクトを変更する";
+"Project %@ was not created by an agent, so an agent cannot change it without approval." = "プロジェクト %@ はエージェントが作ったものではないため、エージェントは承認なしに変更できません。";
+"Volume %@ was not created by an agent for this project, so an agent cannot mount it." = "ボリューム %@ はこのプロジェクト用にエージェントが作ったものではないため、エージェントはマウントできません。";
 "Read logs of a container not managed by Pier" = "Pier 管理外のコンテナのログを読む";
 "Recent activity" = "最近の操作";
 "Recent agent activity" = "エージェントの最近の操作";

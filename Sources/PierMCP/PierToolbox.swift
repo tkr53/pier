@@ -15,6 +15,8 @@ public struct PierToolbox: Sendable {
     let runtime: any ContainerRuntime
     let resources: (any ResourceRuntime)?
     private let orchestrator: ComposeOrchestrator
+    /// 人のプロジェクトへの操作を、人が承認したときにだけ使う。
+    private let approvedOrchestrator: ComposeOrchestrator
     let sandboxes: SandboxManager
     private let approver: any ApprovalProvider
 
@@ -22,9 +24,14 @@ public struct PierToolbox: Sendable {
     public init(runtime: any ContainerRuntime, resources: (any ResourceRuntime)? = nil, approver: any ApprovalProvider = ApprovalChain([])) {
         self.runtime = runtime
         self.resources = resources
-        self.orchestrator = ComposeOrchestrator(
-            runtime: runtime, resources: resources, maxNetworksPerProject: Self.maxNetworksPerProject, allowsExternalNetworks: false
-        )
+        func makeOrchestrator(_ access: ComposeAccess) -> ComposeOrchestrator {
+            ComposeOrchestrator(
+                runtime: runtime, resources: resources, maxNetworksPerProject: Self.maxNetworksPerProject,
+                allowsExternalNetworks: false, access: access
+            )
+        }
+        self.orchestrator = makeOrchestrator(.agent)
+        self.approvedOrchestrator = makeOrchestrator(.approvedAgent)
         self.sandboxes = SandboxManager(runtime: runtime)
         self.approver = approver
     }
@@ -67,6 +74,10 @@ public struct PierToolbox: Sendable {
     private func composeUp(_ arguments: ToolArguments) async throws -> CallTool.Result {
         let projectName = try arguments.projectName()
         let project = try parseCompose(try arguments.composeSource())
+        let orchestrator = try await authorizedOrchestrator(
+            projectName: projectName, title: "Change a Compose project not created by an agent",
+            detail: try await approvalDetail(up: project, projectName: projectName)
+        )
         let recorder = EventRecorder()
         try await orchestrator.up(project, projectName: projectName) { await recorder.record($0) }
         let events = await recorder.events
@@ -79,11 +90,39 @@ public struct PierToolbox: Sendable {
     }
 
     private func composeDown(_ arguments: ToolArguments) async throws -> CallTool.Result {
+        let projectName = try arguments.projectName()
+        let containerIDs = try await orchestrator.ps(projectName: projectName).map(\.id)
+        let orchestrator = try await authorizedOrchestrator(
+            projectName: projectName, title: "Delete a Compose project not created by an agent",
+            detail: "compose_down \(projectName); containers: \(containerIDs.joined(separator: ", "))"
+        )
         let recorder = EventRecorder()
-        try await orchestrator.down(projectName: try arguments.projectName()) { await recorder.record($0) }
+        try await orchestrator.down(projectName: projectName) { await recorder.record($0) }
         let events = await recorder.events
         let summary = events.isEmpty ? "No containers found for this project." : events.map(\.summary).joined(separator: "\n")
         return try structuredResult(EventList(events: events), summary: summary)
+    }
+
+    /// エージェントが作ったプロジェクトでなければ、操作のたびに人の承認を得る。
+    private func authorizedOrchestrator(projectName: String, title: String, detail: String) async throws -> ComposeOrchestrator {
+        guard try await orchestrator.hasUserResources(projectName: projectName) else { return orchestrator }
+        try await requireApproval(ApprovalRequest(kind: .modifyUserProject, title: title, detail: detail))
+        return approvedOrchestrator
+    }
+
+    /// 長いと後ろが切り詰められるため、失うと困る既存のボリュームを先に書く。
+    /// 新しいボリュームまで並べると、エージェントが長い名前を足して既存のものを画面の外へ押し出せる。
+    private func approvalDetail(up project: ComposeProject, projectName: String) async throws -> String {
+        let existingVolumes = Set(try await resources?.listVolumes().map(\.name) ?? [])
+        let services = project.services.sorted { $0.key < $1.key }
+        let volumes = Set(services.flatMap { $0.value.volumes }.compactMap { volume -> String? in
+            guard case .named(let name) = volume.source else { return nil }
+            return "\(projectName)_\(name)"
+        }).intersection(existingVolumes)
+        var parts = ["compose_up \(projectName)"]
+        if !volumes.isEmpty { parts.append("existing volumes: \(volumes.sorted().joined(separator: ", "))") }
+        parts.append("services: \(services.map { "\($0.key)=\($0.value.image ?? "-")" }.joined(separator: ", "))")
+        return parts.joined(separator: "; ")
     }
 
     private func containerLogs(_ arguments: ToolArguments) async throws -> CallTool.Result {
@@ -197,6 +236,10 @@ struct ToolFailure: Error {
             return "Network \(network) already exists with a different internal setting. Run compose_down for this project, then compose_up again to recreate it."
         case ComposeError.networkManagementUnavailable:
             return "Networks cannot be created here."
+        case ComposeError.projectNotOwnedByAgent(let project):
+            return "Project \(project) contains containers or networks that were not created by an agent, so it was left unchanged. Use another project name, or ask the user to change it."
+        case ComposeError.volumeNotAvailableToAgent(let volume):
+            return "Volume \(volume) already exists and was not created by an agent for this project, so it cannot be mounted. Use another volume or project name, or ask the user."
         case ContainerRuntimeError.notRunning(let id):
             return "Container \"\(id)\" is not running."
         case ContainerRuntimeError.fileNotFound(_, let path):

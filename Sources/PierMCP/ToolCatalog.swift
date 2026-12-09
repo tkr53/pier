@@ -24,6 +24,7 @@ enum ToolCatalog {
             description: """
             Create and start the services of a Docker Compose file in depends_on order. \
             Services that are already running are left untouched, so calling this again is safe. \
+            Changing a project that was not created by an agent requires human approval every time. \
             Supported keys: image, ports, environment, depends_on. Provide exactly one of compose_yaml or compose_file.
             """,
             inputSchema: .object([
@@ -49,7 +50,7 @@ enum ToolCatalog {
         ),
         Tool(
             name: composeDown,
-            description: "Stop and delete every container of a compose project. Container filesystems are discarded.",
+            description: "Stop and delete every container of a compose project. Container filesystems are discarded. Requires human approval if the project was not created by an agent.",
             inputSchema: .object([
                 "type": "object",
                 "properties": .object(["project": projectProperty]),

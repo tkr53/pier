@@ -173,6 +173,10 @@ extension ComposeError: CustomStringConvertible {
             String(localized: "Network \(network) already exists with a different internal setting. Run down, then up again to recreate it.", bundle: .pierLocalized)
         case .networkManagementUnavailable:
             String(localized: "Networks cannot be created here.", bundle: .pierLocalized)
+        case .projectNotOwnedByAgent(let project):
+            String(localized: "Project \(project) was not created by an agent, so an agent cannot change it without approval.", bundle: .pierLocalized)
+        case .volumeNotAvailableToAgent(let volume):
+            String(localized: "Volume \(volume) was not created by an agent for this project, so an agent cannot mount it.", bundle: .pierLocalized)
         }
     }
 }
