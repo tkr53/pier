@@ -6,8 +6,8 @@ public protocol ResourceRuntime: Sendable {
     func createVolume(name: String, labels: [String: String]) async throws
     func deleteVolume(name: String) async throws
     func listNetworks() async throws -> [NetworkSummary]
-    /// subnet は IPv4 の CIDR。nil ならデーモンが空いている範囲を選ぶ。
-    func createNetwork(name: String, subnet: String?, labels: [String: String]) async throws
+    /// subnet は IPv4 の CIDR。nil ならデーモンが空いている範囲を選ぶ。isInternal なら外に出られない（host-only）。
+    func createNetwork(name: String, subnet: String?, isInternal: Bool, labels: [String: String]) async throws
     func deleteNetwork(name: String) async throws
 }
 
@@ -41,16 +41,19 @@ public struct NetworkSummary: Sendable, Equatable, Identifiable {
     public var ipv4Gateway: String?
     /// apple/container が用意した既定のネットワーク。消すとコンテナがつながる先がなくなる。
     public var isBuiltin: Bool
+    /// 外に出られない（host-only）ネットワーク。
+    public var isInternal: Bool
     public var createdAt: Date
     public var labels: [String: String]
 
     public var id: String { name }
 
-    public init(name: String, ipv4Subnet: String? = nil, ipv4Gateway: String? = nil, isBuiltin: Bool = false, createdAt: Date, labels: [String: String] = [:]) {
+    public init(name: String, ipv4Subnet: String? = nil, ipv4Gateway: String? = nil, isBuiltin: Bool = false, isInternal: Bool = false, createdAt: Date, labels: [String: String] = [:]) {
         self.name = name
         self.ipv4Subnet = ipv4Subnet
         self.ipv4Gateway = ipv4Gateway
         self.isBuiltin = isBuiltin
+        self.isInternal = isInternal
         self.createdAt = createdAt
         self.labels = labels
     }

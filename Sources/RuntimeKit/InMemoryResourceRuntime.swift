@@ -29,9 +29,9 @@ public actor InMemoryResourceRuntime: ResourceRuntime {
         networks.values.sorted { $0.name < $1.name }
     }
 
-    public func createNetwork(name: String, subnet: String?, labels: [String: String]) throws {
+    public func createNetwork(name: String, subnet: String?, isInternal: Bool, labels: [String: String]) throws {
         guard networks[name] == nil else { throw ResourceRuntimeError.alreadyExists(name: name) }
-        networks[name] = NetworkSummary(name: name, ipv4Subnet: subnet, createdAt: Date(), labels: labels)
+        networks[name] = NetworkSummary(name: name, ipv4Subnet: subnet, isInternal: isInternal, createdAt: Date(), labels: labels)
     }
 
     public func deleteNetwork(name: String) throws {

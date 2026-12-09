@@ -13,6 +13,9 @@ public enum ComposeLabel {
     public static let restart = "pier.compose.restart"
     /// up のたびに設定を比べ、変わったコンテナだけ作り直すための目印。
     public static let configHash = "pier.compose.config_hash"
+    /// /etc/hosts の書き直しはファイルを持たない常駐アプリも行うため、ネットワークごとの別名もラベルに残す。
+    /// 形式は `<ネットワーク>:<別名>,<別名>;<ネットワーク>:...`。apple/container は値に = のあるラベルを拒否する。
+    public static let networkAliases = "pier.compose.network_aliases"
 }
 
 public enum ComposeError: Error, Equatable {
@@ -25,6 +28,16 @@ public enum ComposeError: Error, Equatable {
     case unhealthy(service: String)
     /// 動いているコンテナに古い「名前 → IP」の行が残り、IP が使い回されると別のコンテナに届くため、成功にはしない。
     case hostsUpdateFailed(failures: [HostsUpdateFailure])
+    case invalidNetworkName(String)
+    case invalidNetworkAlias(service: String, alias: String)
+    case undefinedNetwork(service: String, network: String)
+    case externalNetworkNotFound(network: String)
+    /// 同じ名前のネットワークを別のプロジェクトや手作業で作っていた。使うと down で消してしまうので止める。
+    case networkNameConflict(network: String)
+    case tooManyNetworks(count: Int, limit: Int)
+    case externalNetworkNotAllowed(network: String)
+    /// ネットワークを作る手段を渡されていない。
+    case networkManagementUnavailable
 }
 
 public struct HostsUpdateFailure: Sendable, Equatable {
@@ -50,6 +63,8 @@ public enum ComposeEvent: Sendable, Equatable {
     case volumeInitialized(volume: String)
     /// 新しいボリュームにイメージの中身を写せなかった。ボリュームは空（root 所有）のまま起動を続ける。
     case volumeInitializationFailed(volume: String, reason: String)
+    case networkCreated(network: String)
+    case networkDeleted(network: String)
 }
 
 public struct ComposeOrchestrator: Sendable {
@@ -59,18 +74,26 @@ public struct ComposeOrchestrator: Sendable {
     private let runtime: any ContainerRuntime
     private let builder: (any ImageBuilder)?
     /// nil なら新しい名前付きボリュームの初期化をしない（作成は apple/container に任せる）。
-    private let resources: (any ResourceRuntime)?
+    let resources: (any ResourceRuntime)?
     private let sleep: Sleeper
+    /// nil なら上限なし。ネットワークごとに /24 を 1 つ使うため、エージェントからの up では数を絞る。
+    let maxNetworksPerProject: Int?
+    /// 既存のネットワークにつなぐと、利用者が分けておいたコンテナに届いてしまう。エージェントからの up では許さない。
+    let allowsExternalNetworks: Bool
 
     public init(
         runtime: any ContainerRuntime,
         builder: (any ImageBuilder)? = nil,
         resources: (any ResourceRuntime)? = nil,
+        maxNetworksPerProject: Int? = nil,
+        allowsExternalNetworks: Bool = true,
         sleep: @escaping Sleeper = { try await Task.sleep(for: $0) }
     ) {
         self.runtime = runtime
         self.builder = builder
         self.resources = resources
+        self.maxNetworksPerProject = maxNetworksPerProject
+        self.allowsExternalNetworks = allowsExternalNetworks
         self.sleep = sleep
     }
 
@@ -102,10 +125,12 @@ public struct ComposeOrchestrator: Sendable {
         try validateImages(project)
         try Self.validateHealthDependencies(project)
         try Self.validateVolumeSharing(project)
+        let networkNames = try Self.resolveNetworkNames(project, projectName: projectName)
         let specs = try Dictionary(uniqueKeysWithValues: project.services.map { name, service in
-            (name, try makeSpec(service, serviceName: name, projectName: projectName))
+            (name, try makeSpec(service, serviceName: name, projectName: projectName, networkNames: networkNames))
         })
         let stages = try StartupPlanner.plan(project)
+        try await ensureNetworks(for: project, projectName: projectName, networkNames: networkNames, onEvent: onEvent)
         let existing = Dictionary(uniqueKeysWithValues: try await ps(projectName: projectName).map { ($0.id, $0) })
 
         for stage in stages {
@@ -227,6 +252,12 @@ public struct ComposeOrchestrator: Sendable {
             let stoppedIDs = Set(stage.map(\.id))
             remaining.removeAll { stoppedIDs.contains($0.id) }
         }
+        // コンテナがつながったままだと消せないので、全部消した後に消す。ラベルのないもの（external など）には触れない
+        guard let resources else { return }
+        for network in try await resources.listNetworks() where network.labels[ComposeLabel.project] == projectName {
+            try await resources.deleteNetwork(name: network.name)
+            await onEvent(.networkDeleted(network: network.name))
+        }
     }
 
     private static let hostsPath = "/etc/hosts"
@@ -240,11 +271,6 @@ public struct ComposeOrchestrator: Sendable {
 
     private func updateHosts(projectName: String) async throws {
         let running = try await ps(projectName: projectName).filter { $0.status == .running }
-        let entries = running.compactMap { container -> (service: String, address: String)? in
-            guard let service = container.labels[ComposeLabel.service], let address = container.ipv4Address else { return nil }
-            return (service, address)
-        }
-        .sorted { $0.service < $1.service }
 
         let failures = await withTaskGroup(of: HostsUpdateFailure?.self) { group in
             for container in running {
@@ -257,7 +283,7 @@ public struct ComposeOrchestrator: Sendable {
                         // 書き込みは exec を使わずにできるので、元の内容なしで書く（localhost は HostsFile が補う）
                         existing = ""
                     }
-                    let merged = HostsFile.merging(existing, entries: entries)
+                    let merged = HostsFile.merging(existing, entries: Self.hostsEntries(for: container, among: running))
                     guard merged != existing else { return nil }
                     do {
                         try await runtime.writeFile(id: container.id, path: Self.hostsPath, contents: Data(merged.utf8))
@@ -351,7 +377,7 @@ public struct ComposeOrchestrator: Sendable {
     static func configHash(of spec: ContainerSpec) -> String {
         var labels = spec.labels
         labels[ComposeLabel.configHash] = nil
-        let fields: [String] = [
+        var fields: [String] = [
             "id=\(spec.id)",
             "image=\(spec.image)",
             "ports=\(spec.ports.joined(separator: ","))",
@@ -364,6 +390,10 @@ public struct ComposeOrchestrator: Sendable {
             "aliases=\(spec.networkAliases.joined(separator: ","))",
             "dnsSearch=\(spec.dnsSearchDomains.joined(separator: ","))",
         ]
+        // 指定がないときも足すと、ネットワークを使わない既存のコンテナまで更新後の最初の up で作り直されてしまう
+        if !spec.networkNames.isEmpty {
+            fields.append("networks=\(spec.networkNames.joined(separator: ","))")
+        }
         let digest = SHA256.hash(data: Data(fields.joined(separator: "\n").utf8))
         return digest.map { String(format: "%02x", $0) }.joined()
     }
@@ -377,8 +407,14 @@ public struct ComposeOrchestrator: Sendable {
         return "\(source)->\(mount.target):\(mount.isReadOnly ? "ro" : "rw")"
     }
 
-    private func makeSpec(_ service: ComposeService, serviceName: String, projectName: String) throws -> ContainerSpec {
+    private func makeSpec(_ service: ComposeService, serviceName: String, projectName: String, networkNames: [String: String]) throws -> ContainerSpec {
         var labels = [ComposeLabel.project: projectName, ComposeLabel.service: serviceName]
+        let aliasEntries = service.networks.filter { !$0.aliases.isEmpty }.compactMap { network in
+            networkNames[network.name].map { "\($0):\(network.aliases.joined(separator: ","))" }
+        }
+        if !aliasEntries.isEmpty {
+            labels[ComposeLabel.networkAliases] = aliasEntries.joined(separator: ";")
+        }
         if !service.dependsOn.isEmpty {
             labels[ComposeLabel.dependsOn] = service.dependsOn.sorted().joined(separator: ",")
         }
@@ -394,6 +430,7 @@ public struct ComposeOrchestrator: Sendable {
             arguments: service.command ?? [],
             volumes: try service.volumes.map { try makeMount($0, serviceName: serviceName, projectName: projectName) }
         )
+        spec.networkNames = service.networks.compactMap { networkNames[$0.name] }
         // /etc/hosts は起動後にしか書けず、起動直後に接続するプログラムが名前を引けない。
         // DNS の別名なら起動の瞬間から引け、再起動で IP が変わっても追従する（`container system dns create pier` が必要）
         if Self.isDNSLabel(projectName) {

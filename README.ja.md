@@ -62,18 +62,20 @@ pier compose down    # プロジェクトのコンテナを停止・削除
 | `volumes` | ホストのパス・名前付き・匿名。短い書式と長い書式。名前付きボリュームは `<プロジェクト>_<名前>` になる |
 | `restart` | `no`・`always`・`unless-stopped`・`on-failure[:回数]`。Pier のアプリが起動している間だけ働く（後述） |
 | `build` | `context`・`dockerfile`・`target`。`container build` で作る。イメージ名は `image`、なければ `<プロジェクト>-<サービス>:latest` |
+| `networks` | トップレベル：`internal`・`external`（`name` も可）。サービス：リストとマップの書式、`aliases`。ネットワークは `<プロジェクト>_<名前>` になり、`up` で作り `down` で消します（external は作らず消しません）。`networks` を書かないサービスは組み込みの `default` につなぎ、サービスの `networks` に書いた `default` もこれを指します。エージェント（MCP）から作れるのは 1 プロジェクトあたり 8 個までで、`external` は使えません |
 
 - `${VAR}`・`${VAR:-default}`・`${VAR:?message}` などの変数展開に対応します。値はシェルの環境変数、次に Compose ファイルと同じ場所の `.env` から取ります。
 - サービス名で互いに接続できます。
   - `pier` ドメインを登録してあれば、各サービスに `<サービス>.<プロジェクト>.pier` という DNS の別名を付け、検索ドメインで短いサービス名のまま、起動した瞬間から引けます。
   - あわせて各コンテナの `/etc/hosts` にも書き込みます（ドメイン未登録のときはこちらだけ。起動後に書くため、起動直後の接続は失敗することがあります）。
+  - `networks` を使うと、各コンテナの `/etc/hosts` には同じネットワークにいるサービスだけを、そのネットワーク上の IP と `aliases` で書きます。DNS の別名は最初のネットワークにだけ付けます（apple/container は 1 つの別名を 1 つのネットワークにしか付けられません）。そのため複数のネットワークにつながるサービスは、`/etc/hosts` を書くまでの起動直後だけ、ほかのネットワークの相手から届かない IP に解決されることがあります。
   - 動いているコンテナの `/etc/hosts` に書き込めなかったときは、そのコンテナに古い「名前 → IP」の行が残るため、`up` は後の段のサービスを起動せずに失敗します。アプリが `restart:` に従って起動し直したときに書き込めなかった場合は、操作ログに `update_hosts` の失敗として残します。
 
 ```bash
 sudo container system dns create pier
 ```
 - `down` は依存される側を後に止めます。
-- `networks`・`service_completed_successfully` には未対応です（`networks` は無視します）。
+- `service_completed_successfully` には未対応です。
 
 ### restart
 

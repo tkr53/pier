@@ -32,7 +32,8 @@ public actor InMemoryContainerRuntime: ContainerRuntime {
             guard case .named(let name) = mount.source else { return nil }
             return name
         }
-        summary.networkNames = spec.isNetworkEnabled ? [NetworkSummary.defaultName] : []
+        let networks = spec.networkNames.isEmpty ? [NetworkSummary.defaultName] : spec.networkNames
+        summary.networkNames = spec.isNetworkEnabled ? networks : []
         containers[spec.id] = summary
         specs[spec.id] = spec
     }
@@ -97,9 +98,13 @@ public actor InMemoryContainerRuntime: ContainerRuntime {
         // 本物と同じく、起動のたびに別のアドレスになりうることを再現する
         if status == .running {
             nextAddressSuffix += 1
-            containers[id]?.ipv4Address = "10.88.0.\(nextAddressSuffix)"
+            let networks = containers[id]?.networkNames ?? []
+            let addresses = networks.enumerated().map { index, network in (network, "10.\(88 + index).0.\(nextAddressSuffix)") }
+            containers[id]?.ipv4AddressesByNetwork = Dictionary(uniqueKeysWithValues: addresses)
+            containers[id]?.ipv4Address = addresses.first?.1 ?? "10.88.0.\(nextAddressSuffix)"
         } else {
             containers[id]?.ipv4Address = nil
+            containers[id]?.ipv4AddressesByNetwork = [:]
         }
     }
 }

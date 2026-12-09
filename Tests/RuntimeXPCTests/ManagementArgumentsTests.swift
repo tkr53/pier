@@ -16,6 +16,19 @@ struct ManagementArgumentsTests {
         #expect(arguments.joined(separator: " ").contains("--dns-search shop.pier"))
     }
 
+    @Test("つなぐネットワークを指定したら順に --network を付け、別名は最初のネットワークにだけ付ける")
+    func attachesNamedNetworks() {
+        var spec = ContainerSpec(id: "shop-api", image: "api")
+        spec.networkNames = ["shop_front", "shop_back"]
+        spec.networkAliases = ["api.shop.pier"]
+
+        let arguments = XPCContainerRuntime.managementArguments(for: spec).joined(separator: " ")
+
+        // apple/container は同じ別名を 2 つのネットワークに付けると起動を拒否する
+        #expect(arguments.contains("--network shop_front,alias=api.shop.pier --network shop_back"))
+        #expect(!arguments.contains("default"))
+    }
+
     @Test("ネットワークなしのコンテナには別名を付けない")
     func skipsAliasesWithoutNetwork() {
         var spec = ContainerSpec(id: "sandbox-1", image: "alpine", isNetworkEnabled: false)

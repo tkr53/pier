@@ -112,3 +112,13 @@
 "started" = "起動";
 "stopped" = "停止";
 "waiting until healthy" = "正常になるまで待機";
+"network created" = "ネットワークを作成";
+"network deleted" = "ネットワークを削除";
+"The network name \"%@\" is invalid. Use a name that starts with a letter or digit and contains only letters, digits, _, ., and -." = "ネットワーク名 \"%@\" は使えません（英数字で始まり、英数字・_・.・- だけを含む名前にしてください）";
+"The network alias \"%@\" of service %@ is invalid. Use a name that starts with a letter or digit and contains only letters, digits, _, ., and -." = "サービス %2$@ のネットワークの別名 \"%1$@\" は使えません（英数字で始まり、英数字・_・.・- だけを含む名前にしてください）";
+"Service %@ uses network %@, which is not defined under the top-level networks." = "サービス %1$@ がネットワーク %2$@ を使っていますが、トップレベルの networks に定義がありません";
+"The external network %@ does not exist. Create it with container network create %@, or remove external: true." = "外部ネットワーク %1$@ がありません。container network create %2$@ で作るか、external: true を外してください";
+"A network named %@ already exists and was not created by this project. Remove or rename it, or use another project name." = "ネットワーク %@ は、このプロジェクト以外で作られたものがすでにあります。削除するか名前を変えるか、別のプロジェクト名を使ってください";
+"The project needs %lld networks, but at most %lld are allowed." = "このプロジェクトにはネットワークが %1$lld 個必要ですが、作れるのは %2$lld 個までです";
+"Networks cannot be created here." = "ここではネットワークを作れません";
+"Attaching to the existing network %@ (external: true) is not allowed here." = "ここでは既存のネットワーク %@（external: true）にはつなげません";

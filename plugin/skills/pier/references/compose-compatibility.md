@@ -4,9 +4,11 @@ Pier reads standard compose files, but apple/container is not Docker. Check a fi
 
 ## Supported keys
 
-`image`, `build` (`context`, `dockerfile`, `target`; CLI only), `ports`, `environment`, `command` (list or string), `depends_on` (`service_started`, `service_healthy`), `healthcheck` (`test`, `interval`, `timeout`, `retries`, `start_period`), `volumes` (host paths on the CLI only, named, anonymous; short and long syntax), `restart` (`no`, `always`, `unless-stopped`, `on-failure[:count]`).
+`image`, `build` (`context`, `dockerfile`, `target`; CLI only), `ports`, `environment`, `command` (list or string), `depends_on` (`service_started`, `service_healthy`), `healthcheck` (`test`, `interval`, `timeout`, `retries`, `start_period`), `volumes` (host paths on the CLI only, named, anonymous; short and long syntax), `restart` (`no`, `always`, `unless-stopped`, `on-failure[:count]`), `networks` (top level: `internal`, `external` with `name`; per service: list or map with `aliases`; at most 8 networks per project through MCP, and `external` networks are rejected through MCP).
 
-Not supported: `networks` (ignored; every service joins the built-in `default` network), `service_completed_successfully`. Other keys are ignored, so a service that depends on one (for example `user`, `networks` aliases, or `extra_hosts`) may start but behave differently.
+Not supported: `service_completed_successfully`. Other keys are ignored, so a service that depends on one (for example `user` or `extra_hosts`) may start but behave differently.
+
+Services without `networks` join the built-in `default` network. Networks are created as `<project>_<name>` and deleted by `compose_down`; services can reach only services that share a network with them.
 
 ## Known failures and fixes
 

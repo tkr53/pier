@@ -65,6 +65,6 @@ private struct FixedVolumesResourceRuntime: ResourceRuntime {
     func createVolume(name: String, labels: [String: String]) async throws {}
     func deleteVolume(name: String) async throws {}
     func listNetworks() async throws -> [NetworkSummary] { [] }
-    func createNetwork(name: String, subnet: String?, labels: [String: String]) async throws {}
+    func createNetwork(name: String, subnet: String?, isInternal: Bool, labels: [String: String]) async throws {}
     func deleteNetwork(name: String) async throws {}
 }
