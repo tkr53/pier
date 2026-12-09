@@ -26,6 +26,15 @@ struct NotRunningErrorTests {
         #expect(!XPCContainerRuntime.indicatesNotRunning(otherContainer, id: "sbx-1"))
     }
 
+    @Test("判定用の文言をまるごと含むパスで中のコピーが失敗しても、止まっていたとみなさない")
+    func ignoresFullPhraseEmbeddedInPath() {
+        // 中のコピーの失敗理由には書き込み先のパスが入りうる。パスに判定用の文言をまるごと仕込まれた場合
+        let embedded = #"failed to copy into container sbx-1 (cause: "invalidState: "cannot copyIn: container is not running"")"#
+        let error = FlattenedError(description: #"internalError: "failed to copy into container sbx-1" (cause: "internalError: "failed to copy into container sbx-1 (cause: "internalError: "open /work/\#(embedded): permission denied"")"")"#)
+
+        #expect(!XPCContainerRuntime.indicatesNotRunning(error, id: "sbx-1"))
+    }
+
     @Test("ほかの理由の失敗は止まっていたとみなさない")
     func ignoresOtherFailures() {
         let error = FlattenedError(description: #"internalError: "failed to copy into container shop-db" (cause: "permission denied")"#)
