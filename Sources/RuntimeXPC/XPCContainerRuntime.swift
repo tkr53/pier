@@ -152,9 +152,13 @@ public struct XPCContainerRuntime: ContainerRuntime {
         }
     }
 
-    /// 書き込み先のパスはエージェントが決められ、エラーの文章に混ざるため、apiserver の言い回しと ID まで合わせる。
+    /// 中のコピーの失敗理由には、エージェントが決めた書き込み先のパスが入りうる。一部の一致ではパスに文言を仕込まれるので、
+    /// apple/container 1.7.1 が返す文章全体と一致するときだけにする。文面が変われば失敗として表に出る側に倒れる。
+    /// 断る場所は 2 つある。apiserver が止まったと知っていればそこで、まだ知らなければ中のランタイムで断られる。
     static func indicatesNotRunning(_ error: any Error, id: String) -> Bool {
-        String(describing: error).contains(#"invalidState: "container \#(id) is not running""#)
+        let refusedByAPIServer = #"internalError: "failed to copy into container \#(id)" (cause: "invalidState: "container \#(id) is not running"")"#
+        let refusedByRuntime = #"internalError: "failed to copy into container \#(id)" (cause: "internalError: "failed to copy into container \#(id) (cause: "invalidState: "cannot copyIn: container is not running"")"")"#
+        return [refusedByAPIServer, refusedByRuntime].contains(String(describing: error))
     }
 
     /// copyOutはファイル全体をホストへ転送するため、/dev/zero などを指定されるとホストのディスクを使い切る。
