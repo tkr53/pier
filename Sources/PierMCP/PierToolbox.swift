@@ -9,6 +9,8 @@ import RuntimeKit
 public struct PierToolbox: Sendable {
     private static let defaultLogTailLines = 100
     static let maxLogTailLines = 1000
+    /// ネットワークごとに /24 を 1 つ使い、エージェントが作りすぎるとホストのアドレスの範囲を食いつぶすため。
+    static let maxNetworksPerProject = 8
 
     let runtime: any ContainerRuntime
     let resources: (any ResourceRuntime)?
@@ -20,7 +22,9 @@ public struct PierToolbox: Sendable {
     public init(runtime: any ContainerRuntime, resources: (any ResourceRuntime)? = nil, approver: any ApprovalProvider = ApprovalChain([])) {
         self.runtime = runtime
         self.resources = resources
-        self.orchestrator = ComposeOrchestrator(runtime: runtime, resources: resources)
+        self.orchestrator = ComposeOrchestrator(
+            runtime: runtime, resources: resources, maxNetworksPerProject: Self.maxNetworksPerProject, allowsExternalNetworks: false
+        )
         self.sandboxes = SandboxManager(runtime: runtime)
         self.approver = approver
     }
@@ -175,6 +179,24 @@ struct ToolFailure: Error {
         case ComposeError.hostsUpdateFailed(let failures):
             let list = failures.map { "\($0.containerID) (\($0.reason))" }.joined(separator: ", ")
             return "Could not update /etc/hosts in \(list). These containers may still map service names to old IP addresses, and services in later stages were not started. Check them with container_logs, then run compose_up again."
+        case ComposeError.invalidNetworkName(let name):
+            return "Network name \"\(name)\" is invalid. Use only letters, digits, '_', '.' and '-', starting with a letter or digit."
+        case ComposeError.invalidNetworkAlias(let service, let alias):
+            return "Alias \"\(alias)\" of service \(service) is invalid. Use only letters, digits, '_', '.' and '-', starting with a letter or digit."
+        case ComposeError.undefinedNetwork(let service, let network):
+            return "Service \(service) uses network \(network), which is not defined under the top-level networks. Add it there or remove it from the service."
+        case ComposeError.externalNetworkNotFound(let network):
+            return "External network \(network) does not exist. Ask the user to create it, or remove external: true so the project creates its own network."
+        case ComposeError.networkNameConflict(let network):
+            return "A network named \(network) already exists and does not belong to this project. Use another project name."
+        case ComposeError.tooManyNetworks(let count, let limit):
+            return "The project needs \(count) networks, but agents may create at most \(limit) per project. Merge networks that do not need to be separated."
+        case ComposeError.externalNetworkNotAllowed(let network):
+            return "Agents cannot attach containers to the existing network \(network) (external: true), because it may connect to containers the user keeps separate. Remove external: true so the project creates its own network."
+        case ComposeError.networkSettingsChanged(let network):
+            return "Network \(network) already exists with a different internal setting. Run compose_down for this project, then compose_up again to recreate it."
+        case ComposeError.networkManagementUnavailable:
+            return "Networks cannot be created here."
         case ContainerRuntimeError.notRunning(let id):
             return "Container \"\(id)\" is not running."
         case ContainerRuntimeError.fileNotFound(_, let path):

@@ -62,18 +62,20 @@ Supported keys:
 | `volumes` | Host paths, named, and anonymous volumes. Short and long syntax. Named volumes become `<project>_<name>` |
 | `restart` | `no`, `always`, `unless-stopped`, `on-failure[:count]`. Works only while the Pier app is running (see below) |
 | `build` | `context`, `dockerfile`, `target`. Built with `container build`. The image name is `image`, or `<project>-<service>:latest` if absent |
+| `networks` | Top level: `internal`, `external` (with `name`). Service: list or map form with `aliases`. Networks become `<project>_<name>`, created by `up` and deleted by `down` (external ones are left alone). Services without `networks` join the built-in `default` network, which `default` in a service's list also refers to. Agents (MCP) may create at most 8 networks per project and cannot use `external` networks |
 
 - Variable interpolation such as `${VAR}`, `${VAR:-default}`, and `${VAR:?message}` is supported. Values come from the shell environment, then from a `.env` file next to the Compose file.
 - Services can reach each other by service name.
   - If the `pier` domain is registered, each service gets a DNS alias `<service>.<project>.pier`, and thanks to the search domain the short service name resolves from the moment the container starts.
   - Pier also writes each container's `/etc/hosts` (the only mechanism when the domain is not registered; because it is written after startup, connections made right after startup may fail).
+  - With `networks`, each container's `/etc/hosts` lists only the services that share a network with it, at their address on that network, plus their `aliases`. The DNS alias is attached to a service's first network only (apple/container allows an alias on one network), so right after startup a service on several networks may resolve to an address that peers on its other networks cannot reach, until `/etc/hosts` is written.
   - If `/etc/hosts` cannot be written in a running container, `up` fails without starting the later services, because that container could keep stale name-to-IP lines. When the app restarts a service (`restart:`) and the write fails, the failure is recorded in the activity log as `update_hosts`.
 
 ```bash
 sudo container system dns create pier
 ```
 - `down` stops dependencies after the services that depend on them.
-- `networks` and `service_completed_successfully` are not supported (`networks` is ignored).
+- `service_completed_successfully` is not supported.
 
 ### restart
 

@@ -200,6 +200,32 @@ struct PierToolboxTests {
         #expect(text(of: result).contains("image"))
     }
 
+    @Test("エージェントは既存のネットワーク（external）にはつなげず、何も作らない")
+    func rejectsExternalNetworkForAgents() async throws {
+        let runtime = InMemoryContainerRuntime()
+        let resources = InMemoryResourceRuntime()
+        try await resources.createNetwork(name: "team-net", subnet: nil, isInternal: false, labels: [:])
+        let yaml = """
+            services:
+              app:
+                image: alpine
+                networks: [shared]
+            networks:
+              shared:
+                external: true
+                name: team-net
+            """
+
+        let result = await PierToolbox(runtime: runtime, resources: resources).call(name: "compose_up", arguments: [
+            "project": .string("shop"),
+            "compose_yaml": .string(yaml),
+        ])
+
+        #expect(result.isError == true)
+        #expect(text(of: result).contains("team-net"))
+        #expect(await runtime.list().isEmpty)
+    }
+
     @Test("未知のツール名はエラーで返す")
     func reportsUnknownTool() async {
         let result = await PierToolbox(runtime: InMemoryContainerRuntime()).call(name: "rm_rf", arguments: nil)

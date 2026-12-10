@@ -24,6 +24,10 @@ public struct XPCContainerRuntime: ContainerRuntime {
             )
             summary.volumeNames = snapshot.configuration.mounts.compactMap(\.volumeName)
             summary.networkNames = snapshot.configuration.networks.map(\.network)
+            summary.ipv4AddressesByNetwork = Dictionary(
+                snapshot.networks.map { ($0.network, $0.ipv4Address.address.description) },
+                uniquingKeysWith: { first, _ in first }
+            )
             return summary
         }
     }
@@ -245,9 +249,16 @@ public struct XPCContainerRuntime: ContainerRuntime {
         }
         if !spec.isNetworkEnabled {
             arguments += ["--network", NetworkClient.noNetworkName]
-        } else if !spec.networkAliases.isEmpty {
+        } else {
+            // apple/container は同じ別名を 2 つのネットワークに付けると起動を拒否するので、最初のネットワークにだけ付ける
             let aliasOptions = spec.networkAliases.map { ",alias=\($0)" }.joined()
-            arguments += ["--network", NetworkClient.defaultNetworkName + aliasOptions]
+            let networks = spec.networkNames.isEmpty ? [NetworkClient.defaultNetworkName] : spec.networkNames
+            for (index, network) in networks.enumerated() {
+                let options = index == 0 ? aliasOptions : ""
+                // 別名のない default だけなら、何も付けないのと同じなので引数を増やさない
+                if network == NetworkClient.defaultNetworkName && options.isEmpty && networks.count == 1 { continue }
+                arguments += ["--network", network + options]
+            }
         }
         if spec.isNetworkEnabled {
             arguments += spec.dnsSearchDomains.flatMap { ["--dns-search", $0] }

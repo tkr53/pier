@@ -173,6 +173,8 @@ struct EventInfo: Codable {
         case .volumeInitializationFailed(let volume, let reason):
             (action, container, service) = ("volume_initialization_failed", volume, nil)
             message = reason
+        case .networkCreated(let network): (action, container, service) = ("network_created", network, nil)
+        case .networkDeleted(let network): (action, container, service) = ("network_deleted", network, nil)
         }
     }
 

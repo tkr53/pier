@@ -30,9 +30,25 @@ public enum ComposeParser {
 
 public struct ComposeProject: Sendable, Equatable, Decodable {
     public var services: [String: ComposeService]
+    public var networks: [String: ComposeNetwork]
 
-    public init(services: [String: ComposeService]) {
+    public init(services: [String: ComposeService], networks: [String: ComposeNetwork] = [:]) {
         self.services = services
+        self.networks = networks
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case services, networks
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        services = try container.decode([String: ComposeService].self, forKey: .services)
+        // 値なし（`front:`）は null になるため Optional で受ける
+        let rawNetworks = try container.decodeIfPresent([String: RawComposeNetwork?].self, forKey: .networks) ?? [:]
+        networks = Dictionary(uniqueKeysWithValues: rawNetworks.map { key, raw in
+            (key, (raw ?? RawComposeNetwork()).resolved(key: key))
+        })
     }
 }
 
@@ -49,6 +65,8 @@ public struct ComposeService: Sendable, Equatable, Decodable {
     public var healthcheck: ComposeHealthcheck?
     public var build: ComposeBuild?
     public var restart: ComposeRestartPolicy = .no
+    /// 空なら apple/container 組み込みの default ネットワークにつなぐ。
+    public var networks: [ServiceNetwork] = []
 
     public init(
         image: String? = nil,
@@ -63,7 +81,7 @@ public struct ComposeService: Sendable, Equatable, Decodable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case image, ports, environment, command, volumes, healthcheck, build, restart
+        case image, ports, environment, command, volumes, healthcheck, build, restart, networks
         case dependsOn = "depends_on"
     }
 
@@ -80,6 +98,7 @@ public struct ComposeService: Sendable, Equatable, Decodable {
         command = try container.decodeIfPresent(CommandValue.self, forKey: .command)?.arguments
         volumes = try container.decodeIfPresent([ComposeVolume].self, forKey: .volumes) ?? []
         restart = try container.decodeIfPresent(String.self, forKey: .restart).map(ComposeRestartPolicy.init(parsing:)) ?? .no
+        networks = try container.decodeIfPresent(ServiceNetworkList.self, forKey: .networks)?.networks ?? []
     }
 }
 

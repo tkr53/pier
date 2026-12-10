@@ -54,7 +54,7 @@ struct ComposeHostsTests {
         ("127.0.0.1\tlocalhost localhost.localdomain\n", 1),
     ])
     func keepsLocalhostResolvable(existing: String, expectedLocalhostLines: Int) {
-        let merged = HostsFile.merging(existing, entries: [(service: "db", address: "10.0.0.2")])
+        let merged = HostsFile.merging(existing, entries: [HostsFile.Entry(names: ["db"], address: "10.0.0.2")])
 
         let localhostLines = merged.split(separator: "\n").filter { line in
             line.split(whereSeparator: \.isWhitespace).dropFirst().contains("localhost")

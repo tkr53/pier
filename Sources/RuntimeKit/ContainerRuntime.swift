@@ -99,7 +99,9 @@ public struct ContainerSpec: Sendable, Equatable {
     public var arguments: [String]
     public var isNetworkEnabled: Bool
     public var volumes: [VolumeMount]
-    /// 既定ネットワーク上の DNS 名（完全修飾）。apple/container のコンテナ用 DNS が解決する。
+    /// つなぐネットワーク。空なら組み込みの default につなぐ。
+    public var networkNames: [String] = []
+    /// 最初のネットワーク上の DNS 名（完全修飾）。apple/container のコンテナ用 DNS が解決する。
     public var networkAliases: [String] = []
     /// resolv.conf の search。短いサービス名を networkAliases で引けるようにする。
     public var dnsSearchDomains: [String] = []
@@ -151,8 +153,10 @@ public struct ContainerSummary: Sendable, Equatable {
     public var image: String
     public var status: ContainerStatus
     public var labels: [String: String]
-    /// 実行中のときだけ割り当てられる。
+    /// 実行中のときだけ割り当てられる。最初のネットワークのアドレス。
     public var ipv4Address: String?
+    /// 実行中のときだけ割り当てられる。別のネットワークのアドレスには届かないので、相手と共通のネットワークのものを使う。
+    public var ipv4AddressesByNetwork: [String: String] = [:]
     /// マウントしている名前付きボリューム。使用中のボリュームを消さないために使う。
     public var volumeNames: [String] = []
     /// 接続しているネットワーク。ネットワークを切ったサンドボックスでは空。

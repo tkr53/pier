@@ -19,7 +19,7 @@ struct ResourceManagerTests {
     func listsUsage() async throws {
         try await resources.createVolume(name: "shop_db", labels: [:])
         try await resources.createVolume(name: "unused", labels: [:])
-        try await resources.createNetwork(name: "backend", subnet: nil, labels: [:])
+        try await resources.createNetwork(name: "backend", subnet: nil, isInternal: false, labels: [:])
         try await containers.create(ContainerSpec(id: "shop-db", image: "postgres", volumes: [VolumeMount(source: .named("shop_db"), target: "/data")]))
         try await containers.create(ContainerSpec(id: "offline", image: "alpine", isNetworkEnabled: false))
 
@@ -50,7 +50,7 @@ struct ResourceManagerTests {
 
     @Test("組み込みのネットワークと使用中のネットワークは消さない")
     func refusesToDeleteBuiltinOrUsedNetwork() async throws {
-        try await resources.createNetwork(name: "backend", subnet: "192.168.100.0/24", labels: [:])
+        try await resources.createNetwork(name: "backend", subnet: "192.168.100.0/24", isInternal: false, labels: [:])
 
         await #expect(throws: ResourceError.builtinNetwork(name: "default")) {
             try await manager.deleteNetwork(name: "default")
@@ -65,7 +65,7 @@ struct ResourceManagerTests {
         let recording = ActivityRecordingResourceRuntime(base: resources, log: log, actor: .gui)
 
         try await recording.createVolume(name: "data", labels: [:])
-        try await recording.createNetwork(name: "backend", subnet: "192.168.100.0/24", labels: [:])
+        try await recording.createNetwork(name: "backend", subnet: "192.168.100.0/24", isInternal: false, labels: [:])
         try await recording.deleteNetwork(name: "backend")
         await #expect(throws: (any Error).self) { try await recording.deleteVolume(name: "missing") }
 

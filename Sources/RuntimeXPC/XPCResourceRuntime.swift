@@ -47,6 +47,7 @@ public struct XPCResourceRuntime: ResourceRuntime {
                 ipv4Subnet: network.status.ipv4Subnet.description,
                 ipv4Gateway: network.status.ipv4Gateway.description,
                 isBuiltin: network.isBuiltin,
+                isInternal: network.configuration.mode == .hostOnly,
                 createdAt: network.configuration.creationDate,
                 labels: network.configuration.labels.dictionary
             )
@@ -54,10 +55,10 @@ public struct XPCResourceRuntime: ResourceRuntime {
         .sorted { $0.name < $1.name }
     }
 
-    public func createNetwork(name: String, subnet: String?, labels: [String: String]) async throws {
+    public func createNetwork(name: String, subnet: String?, isInternal: Bool, labels: [String: String]) async throws {
         let configuration = try NetworkConfiguration(
             name: name,
-            mode: .nat,
+            mode: isInternal ? .hostOnly : .nat,
             ipv4Subnet: try subnet.map { try CIDRv4($0) },
             labels: try ResourceLabels(labels),
             plugin: Self.networkPlugin

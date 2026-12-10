@@ -82,6 +82,8 @@ func printEvent(_ event: ComposeEvent) {
     case .healthy(let service): print("✔ \(service)  " + String(localized: "healthy", bundle: .pierLocalized))
     case .volumeInitialized(let volume): print("✚ \(volume)  " + String(localized: "volume initialized from the image", bundle: .pierLocalized))
     case .volumeInitializationFailed(let volume, let reason): print("⚠ \(volume)  " + String(localized: "could not initialize the volume from the image: \(reason)", bundle: .pierLocalized))
+    case .networkCreated(let network): print("✚ \(network)  " + String(localized: "network created", bundle: .pierLocalized))
+    case .networkDeleted(let network): print("✖ \(network)  " + String(localized: "network deleted", bundle: .pierLocalized))
     }
 }
 
@@ -103,7 +105,7 @@ extension Compose {
         @OptionGroup var options: ProjectOptions
 
         func run() async throws {
-            let orchestrator = ComposeOrchestrator(runtime: makeCLIRuntime())
+            let orchestrator = ComposeOrchestrator(runtime: makeCLIRuntime(), resources: makeCLIResourceRuntime())
             try await orchestrator.down(projectName: try options.resolveProjectName()) { printEvent($0) }
         }
     }
@@ -153,6 +155,24 @@ extension ComposeError: CustomStringConvertible {
             String(localized: "Volume \(volume) is shared by \(services.joined(separator: ", ")). In apple/container a named volume can be attached to only one container at a time, so give each service its own volume.", bundle: .pierLocalized)
         case .hostsUpdateFailed(let failures):
             String(localized: "Could not update /etc/hosts in \(failures.map { "\($0.containerID) (\($0.reason))" }.joined(separator: ", ")). These containers may still map service names to old IP addresses, and services in later stages were not started. Check the containers and run up again.", bundle: .pierLocalized)
+        case .invalidNetworkName(let name):
+            String(localized: "The network name \"\(name)\" is invalid. Use a name that starts with a letter or digit and contains only letters, digits, _, ., and -.", bundle: .pierLocalized)
+        case .invalidNetworkAlias(let service, let alias):
+            String(localized: "The network alias \"\(alias)\" of service \(service) is invalid. Use a name that starts with a letter or digit and contains only letters, digits, _, ., and -.", bundle: .pierLocalized)
+        case .undefinedNetwork(let service, let network):
+            String(localized: "Service \(service) uses network \(network), which is not defined under the top-level networks.", bundle: .pierLocalized)
+        case .externalNetworkNotFound(let network):
+            String(localized: "The external network \(network) does not exist. Create it with container network create \(network), or remove external: true.", bundle: .pierLocalized)
+        case .networkNameConflict(let network):
+            String(localized: "A network named \(network) already exists and was not created by this project. Remove or rename it, or use another project name.", bundle: .pierLocalized)
+        case .tooManyNetworks(let count, let limit):
+            String(localized: "The project needs \(count) networks, but at most \(limit) are allowed.", bundle: .pierLocalized)
+        case .externalNetworkNotAllowed(let network):
+            String(localized: "Attaching to the existing network \(network) (external: true) is not allowed here.", bundle: .pierLocalized)
+        case .networkSettingsChanged(let network):
+            String(localized: "Network \(network) already exists with a different internal setting. Run down, then up again to recreate it.", bundle: .pierLocalized)
+        case .networkManagementUnavailable:
+            String(localized: "Networks cannot be created here.", bundle: .pierLocalized)
         }
     }
 }

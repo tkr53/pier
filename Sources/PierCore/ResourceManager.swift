@@ -77,7 +77,7 @@ public struct ResourceManager: Sendable {
     }
 
     public func createNetwork(name: String, subnet: String?) async throws {
-        try await resources.createNetwork(name: name, subnet: subnet, labels: [:])
+        try await resources.createNetwork(name: name, subnet: subnet, isInternal: false, labels: [:])
     }
 
     public func deleteNetwork(name: String) async throws {
@@ -113,8 +113,10 @@ public struct ActivityRecordingResourceRuntime: ResourceRuntime {
         try await record(.deleteVolume, target: name) { try await base.deleteVolume(name: name) }
     }
 
-    public func createNetwork(name: String, subnet: String?, labels: [String: String]) async throws {
-        try await record(.createNetwork, target: name, detail: subnet) { try await base.createNetwork(name: name, subnet: subnet, labels: labels) }
+    public func createNetwork(name: String, subnet: String?, isInternal: Bool, labels: [String: String]) async throws {
+        try await record(.createNetwork, target: name, detail: subnet) {
+            try await base.createNetwork(name: name, subnet: subnet, isInternal: isInternal, labels: labels)
+        }
     }
 
     public func deleteNetwork(name: String) async throws {
