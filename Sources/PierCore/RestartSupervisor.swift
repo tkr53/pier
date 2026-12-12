@@ -152,11 +152,12 @@ public actor RestartSupervisor {
     }
 
     /// 最後の記録が停止なら Pier から止めたもの。記録がなく動いているところも見ていなければ、履歴を確かめられないので起動しない。
+    /// 作っただけのものは up がこれから起動するところで、ここで起動すると二重に起動し on-failure の回数も減らしてしまう。
     private func isUnexpectedlyStopped(_ id: String, latestActions: [String: ActivityAction]) -> Bool {
         switch latestActions[id] {
         case .stop: false
+        case .create, nil: observedRunning.contains(id)
         case .some: true
-        case nil: observedRunning.contains(id)
         }
     }
 
