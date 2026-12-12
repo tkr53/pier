@@ -1,14 +1,8 @@
 # Running existing compose files on Pier
 
-Pier reads standard compose files, but apple/container is not Docker. Check a file against this list before `compose_up`. When it hits one of these, change a **copy** of the file (for example `compose.pier.yaml`) unless the user asks you to edit theirs, and tell them what you changed and why.
+Pier reads standard compose files, but apple/container is not Docker. Before `compose_up`, run `pier compose check -f <file>`: it lists what `up` would reject (errors), keys Pier ignores and unpinned images (warnings), and what works on the CLI but is rejected through MCP, such as `build` and host path mounts (notes). It never changes the file. When something needs fixing, change a **copy** of the file (for example `compose.pier.yaml`) unless the user asks you to edit theirs, and tell them what you changed and why.
 
-## Supported keys
-
-`image`, `build` (`context`, `dockerfile`, `target`; CLI only), `ports`, `environment`, `command` (list or string), `depends_on` (`service_started`, `service_healthy`), `healthcheck` (`test`, `interval`, `timeout`, `retries`, `start_period`), `volumes` (host paths on the CLI only, named, anonymous; short and long syntax), `restart` (`no`, `always`, `unless-stopped`, `on-failure[:count]`), `networks` (top level: `internal`, `external` with `name`; per service: list or map with `aliases`; at most 8 networks per project through MCP, and `external` networks are rejected through MCP).
-
-Not supported: `service_completed_successfully`. Other keys are ignored, so a service that depends on one (for example `user` or `extra_hosts`) may start but behave differently.
-
-Services without `networks` join the built-in `default` network. Networks are created as `<project>_<name>` and deleted by `compose_down`; services can reach only services that share a network with them.
+Services without `networks` join the built-in `default` network. Networks are created as `<project>_<name>` and deleted by `compose_down`; services can reach only services that share a network with them. Through MCP, a project may create at most 8 networks, and `external` networks are rejected.
 
 ## Known failures and fixes
 

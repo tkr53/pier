@@ -44,6 +44,7 @@ ln -s /Applications/Pier.app/Contents/Helpers/pier ~/.local/bin/pier
 pier compose up      # 依存順に作成・起動（設定が変わったサービスだけ作り直す）
 pier compose ps      # プロジェクトのコンテナ一覧
 pier compose down    # プロジェクトのコンテナを停止・削除
+pier compose check   # ファイルを変えずに、apple/container で動きが変わるところを一覧にする（up が失敗するなら終了コード 1）
 ```
 
 | オプション | 意味 | 省略時 |

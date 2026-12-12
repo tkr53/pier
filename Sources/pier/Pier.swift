@@ -17,7 +17,7 @@ struct Pier: AsyncParsableCommand {
 struct Compose: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         abstract: String(localized: "Manage the services defined in compose.yaml", bundle: .pierLocalized),
-        subcommands: [Up.self, Down.self, PS.self]
+        subcommands: [Up.self, Down.self, PS.self, Check.self]
     )
 }
 
@@ -57,6 +57,11 @@ struct ProjectOptions: ParsableArguments {
         return try ComposeParser.parse(String(contentsOf: fileURL, encoding: .utf8), environment: Self.interpolationEnvironment(directory: directory))
             .resolvingHostPaths(relativeTo: directory)
             .resolvingSocketMounts()
+    }
+
+    func loadYAML() throws -> (yaml: String, environment: [String: String]) {
+        let fileURL = try resolveFileURL()
+        return (try String(contentsOf: fileURL, encoding: .utf8), try Self.interpolationEnvironment(directory: fileURL.deletingLastPathComponent()))
     }
 
     /// Compose と同じく、シェルの環境変数を .env より優先する。
@@ -123,6 +128,61 @@ extension Compose {
             for row in [header] + rows {
                 print(zip(row, widths).map { $0.padding(toLength: $1, withPad: " ", startingAt: 0) }.joined(separator: "  "))
             }
+        }
+    }
+}
+
+extension Compose {
+    struct Check: AsyncParsableCommand {
+        static let configuration = CommandConfiguration(abstract: String(localized: "Check the Compose file for what differs on apple/container, without changing it", bundle: .pierLocalized))
+        @OptionGroup var options: ProjectOptions
+
+        func run() async throws {
+            let (yaml, environment) = try options.loadYAML()
+            let findings = ComposeOrchestrator.check(yaml, projectName: try options.resolveProjectName(), environment: environment)
+            for finding in findings {
+                print(finding.cliLine)
+            }
+            let errorCount = findings.filter { $0.severity == .error }.count
+            let warningCount = findings.filter { $0.severity == .warning }.count
+            let noteCount = findings.filter { $0.severity == .note }.count
+            print(findings.isEmpty
+                ? String(localized: "No problems found.", bundle: .pierLocalized)
+                : String(localized: "\(errorCount) errors, \(warningCount) warnings, \(noteCount) notes", bundle: .pierLocalized))
+            if errorCount > 0 { throw ExitCode.failure }
+        }
+    }
+}
+
+extension ComposeCheckFinding {
+    var cliLine: String {
+        switch severity {
+        case .error: "✖ " + message
+        case .warning: "⚠ " + message
+        case .note: "ℹ " + message
+        }
+    }
+
+    var message: String {
+        switch self {
+        case .unreadable(let reason):
+            String(localized: "The file cannot be read: \(reason)", bundle: .pierLocalized)
+        case .invalidDependencies(let error):
+            String(localized: "depends_on is invalid: \(String(describing: error))", bundle: .pierLocalized)
+        case .rejectedBeforeStartup(let error):
+            error.description
+        case .ignoredKey(let ignored):
+            if let service = ignored.service {
+                String(localized: "Pier ignores \(ignored.key) in service \(service), so the service may behave differently than on Docker. Remove it, or check that the service works without it.", bundle: .pierLocalized)
+            } else {
+                String(localized: "Pier ignores the top-level key \(ignored.key). Remove it, or check that the project works without it.", bundle: .pierLocalized)
+            }
+        case .unpinnedImage(let service, let image):
+            String(localized: "The image \(image) of service \(service) has no version tag, so it can change upstream (for example, to one that needs a license). Pin a specific version tag.", bundle: .pierLocalized)
+        case .buildRejectedByAgents(let service):
+            String(localized: "Service \(service) uses build, which works with pier compose up but is rejected when an agent runs compose_up.", bundle: .pierLocalized)
+        case .hostPathRejectedByAgents(let service, let path):
+            String(localized: "Service \(service) mounts the host path \(path), which works with pier compose up but is rejected when an agent runs compose_up.", bundle: .pierLocalized)
         }
     }
 }

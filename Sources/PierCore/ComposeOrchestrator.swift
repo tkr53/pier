@@ -128,13 +128,7 @@ public struct ComposeOrchestrator: Sendable {
         projectName: String,
         onEvent: @escaping EventHandler = { _ in }
     ) async throws {
-        // サービス名はコンテナIDと --label の値にそのまま入るため、apple/containerのID規則に合うものだけを通す
-        if let invalidName = project.services.keys.sorted().first(where: { !Self.isValidServiceName($0) }) {
-            throw ComposeError.invalidServiceName(invalidName)
-        }
-        try validateImages(project)
-        try Self.validateHealthDependencies(project)
-        try Self.validateVolumeSharing(project)
+        try Self.validateBeforeStartup(project, projectName: projectName, allowsBuild: builder != nil)
         let networkNames = try Self.resolveNetworkNames(project, projectName: projectName)
         let specs = try Dictionary(uniqueKeysWithValues: project.services.map { name, service in
             (name, try makeSpec(service, serviceName: name, projectName: projectName, networkNames: networkNames))
@@ -164,9 +158,21 @@ public struct ComposeOrchestrator: Sendable {
         }
     }
 
-    private func validateImages(_ project: ComposeProject) throws {
+    /// コンテナに触れる前に分かる誤りをまとめて調べる。check も同じ判定を使い、up が断るものと食い違わないようにする。
+    static func validateBeforeStartup(_ project: ComposeProject, projectName: String, allowsBuild: Bool) throws {
+        // サービス名はコンテナIDと --label の値にそのまま入るため、apple/containerのID規則に合うものだけを通す
+        if let invalidName = project.services.keys.sorted().first(where: { !isValidServiceName($0) }) {
+            throw ComposeError.invalidServiceName(invalidName)
+        }
+        try validateImages(project, allowsBuild: allowsBuild)
+        try validateHealthDependencies(project)
+        try validateVolumeSharing(project)
+        _ = try resolveNetworkNames(project, projectName: projectName)
+    }
+
+    private static func validateImages(_ project: ComposeProject, allowsBuild: Bool) throws {
         for (name, service) in project.services.sorted(by: { $0.key < $1.key }) {
-            if service.build != nil && builder == nil { throw ComposeError.buildNotAllowed(service: name) }
+            if service.build != nil && !allowsBuild { throw ComposeError.buildNotAllowed(service: name) }
             if service.image == nil && service.build == nil { throw ComposeError.missingImage(service: name) }
         }
     }

@@ -126,3 +126,13 @@
 "Networks cannot be created here." = "ここではネットワークを作れません";
 "Attaching to the existing network %@ (external: true) is not allowed here." = "ここでは既存のネットワーク %@（external: true）にはつなげません";
 "Network %@ already exists with a different internal setting. Run down, then up again to recreate it." = "ネットワーク %@ は internal の設定が違う状態ですでにあります。down してから up し直すと作り直します";
+"Check the Compose file for what differs on apple/container, without changing it" = "Compose ファイルを変えずに、apple/container で動きが変わるところを調べる";
+"No problems found." = "問題は見つかりませんでした";
+"%lld errors, %lld warnings, %lld notes" = "エラー %1$lld 件、警告 %2$lld 件、注意 %3$lld 件";
+"The file cannot be read: %@" = "ファイルを読めません：%@";
+"depends_on is invalid: %@" = "depends_on が正しくありません：%@";
+"Pier ignores %@ in service %@, so the service may behave differently than on Docker. Remove it, or check that the service works without it." = "サービス %2$@ の %1$@ は Pier では無視されるため、Docker と動きが変わることがあります。消すか、なくても動くことを確かめてください";
+"Pier ignores the top-level key %@. Remove it, or check that the project works without it." = "トップレベルの %@ は Pier では無視されます。消すか、なくても動くことを確かめてください";
+"The image %@ of service %@ has no version tag, so it can change upstream (for example, to one that needs a license). Pin a specific version tag." = "サービス %2$@ のイメージ %1$@ にはバージョンのタグがないため、上流で中身が変わることがあります（ライセンスが必要なものに変わるなど）。バージョンのタグを指定してください";
+"Service %@ uses build, which works with pier compose up but is rejected when an agent runs compose_up." = "サービス %@ は build を使っています。pier compose up では動きますが、エージェントの compose_up では断られます";
+"Service %@ mounts the host path %@, which works with pier compose up but is rejected when an agent runs compose_up." = "サービス %1$@ はホストのパス %2$@ をマウントしています。pier compose up では動きますが、エージェントの compose_up では断られます";

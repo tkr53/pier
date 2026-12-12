@@ -37,7 +37,7 @@ public struct ComposeProject: Sendable, Equatable, Decodable {
         self.networks = networks
     }
 
-    private enum CodingKeys: String, CodingKey {
+    enum CodingKeys: String, CodingKey, CaseIterable {
         case services, networks
     }
 
@@ -80,7 +80,7 @@ public struct ComposeService: Sendable, Equatable, Decodable {
         self.dependsOn = dependsOn
     }
 
-    private enum CodingKeys: String, CodingKey {
+    enum CodingKeys: String, CodingKey, CaseIterable {
         case image, ports, environment, command, volumes, healthcheck, build, restart, networks
         case dependsOn = "depends_on"
     }
