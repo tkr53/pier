@@ -83,7 +83,7 @@ apple/container has no restart mechanism, so the resident Pier app checks every 
 
 - Containers stopped through Pier (app, CLI, or MCP) are not restarted. Containers stopped directly with `container stop` cannot be told apart and are restarted.
 - Containers with no start record in the activity log that the app has never seen running (for example, ones stopped long enough ago that the log has rotated) are not restarted, because their history cannot be verified.
-- apple/container does not report exit codes, so `on-failure` treats every stop other than a manual one as a failure.
+- `on-failure` restarts a container only when it exits with a nonzero code. apple/container keeps no exit code after a container stops, so the app watches containers while they run; a container that stopped while the app was not watching counts as a failure.
 
 ## Using from AI agents (MCP)
 

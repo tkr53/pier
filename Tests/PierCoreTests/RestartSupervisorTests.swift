@@ -113,6 +113,36 @@ struct RestartSupervisorTests {
         clock.advance(RestartSupervisor.stableRunTime + 1)
         #expect(try await supervisor.restartExited().isEmpty)
         try await runtime.stop(id: "api")
+        // on-failure は止まった直後には終了コードの返事を待つ
+        #expect(try await supervisor.restartExited().isEmpty)
+        clock.advance(RestartSupervisor.exitCodeGracePeriod + 1)
+        #expect(try await supervisor.restartExited() == ["api"])
+    }
+
+    @Test("作っただけでまだ起動していないコンテナは、up が起動するところなので起動しない")
+    func skipsCreatedButNotStarted() async throws {
+        let runtime = InMemoryContainerRuntime()
+        try await makeContainer("api", restart: .always, in: runtime)
+        let log = MemoryLog()
+        await log.append(ActivityEvent(actor: .cli, action: .create, target: "api"))
+
+        let restarted = try await RestartSupervisor(runtime: runtime, activityLog: log, now: TestClock().now).restartExited()
+
+        #expect(restarted.isEmpty)
+    }
+
+    @Test("作った記録が最後でも、動いているのを見ていたコンテナは止まれば起動し直す")
+    func restartsObservedContainerWithOnlyCreateRecord() async throws {
+        let runtime = InMemoryContainerRuntime()
+        try await makeContainer("api", restart: .always, in: runtime)
+        let log = MemoryLog()
+        await log.append(ActivityEvent(actor: .cli, action: .create, target: "api"))
+        try await runtime.start(id: "api")
+        let supervisor = RestartSupervisor(runtime: runtime, activityLog: log, now: TestClock().now)
+        #expect(try await supervisor.restartExited().isEmpty)
+
+        try await runtime.stop(id: "api")
+
         #expect(try await supervisor.restartExited() == ["api"])
     }
 

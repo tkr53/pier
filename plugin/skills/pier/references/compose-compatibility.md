@@ -28,5 +28,5 @@ Services without `networks` join the built-in `default` network. Networks are cr
 
 - `compose_up` recreates only services whose configuration changed; named volumes survive. Changing only the source files of a `build` service does not trigger a rebuild.
 - Containers created by an older Pier carry no configuration hash and are never recreated; run `compose_down` then `compose_up`.
-- `restart` works only while the Pier app is running. apple/container reports no exit codes, so `on-failure` treats any stop that was not manual as a failure.
+- `restart` works only while the Pier app is running. `on-failure` restarts only on a nonzero exit code; a container that stopped while the app was not running counts as a failure.
 - `compose_down` stops dependents before their dependencies.

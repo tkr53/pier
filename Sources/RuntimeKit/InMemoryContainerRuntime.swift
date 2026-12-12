@@ -91,7 +91,8 @@ public actor InMemoryContainerRuntime: ContainerRuntime {
             try await Task.sleep(for: .milliseconds(10))
         }
         try updateStatus(id: id, to: .stopped)
-        return exitCodes[id]!
+        // apple/container と同じく、終了コードは 1 回の実行につき 1 回だけ返す
+        return exitCodes.removeValue(forKey: id)!
     }
 
     public func setMetrics(_ value: ContainerMetrics, for id: String) {
