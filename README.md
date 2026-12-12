@@ -44,6 +44,7 @@ ln -s /Applications/Pier.app/Contents/Helpers/pier ~/.local/bin/pier
 pier compose up      # Create and start in dependency order (recreates only services whose configuration changed)
 pier compose ps      # List the project's containers
 pier compose down    # Stop and delete the project's containers
+pier compose check   # List what differs on apple/container, without changing the file (exits with 1 if up would fail)
 ```
 
 | Option | Meaning | Default |
