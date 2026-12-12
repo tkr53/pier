@@ -35,6 +35,8 @@ Containers are named `<project>-<service>`; named volumes become `<project>_<nam
 
 Through MCP, Pier rejects `build:` and host-path mounts, does not read host environment variables or `.env` for `${VAR}` interpolation (only defaults like `${VAR:-x}` apply), and pulls images only from allowed registries (`docker.io` unless the user configured `PIER_ALLOWED_REGISTRIES`). When a compose file needs one of these, explain the restriction and offer the user the CLI command instead of rewriting their file to dodge it.
 
+You can change only projects an agent created. `compose_up` and `compose_down` on any other project wait for the user's approval every time, so for new work pick a project name that `list_containers` does not show. Named volumes left behind by the user's projects cannot be mounted; use another project or volume name. Do not switch to the CLI to get around this.
+
 Before running an existing compose file, read [references/compose-compatibility.md](references/compose-compatibility.md). apple/container differs from Docker in ways that break common files (a Docker socket reaches the host's Docker, named volumes start empty and root-owned, one container per volume). The reference lists each failure and its fix.
 
 ## Sandboxes
@@ -50,7 +52,7 @@ Ask for `network: true` only when the task really needs to download something, a
 
 ## Approvals
 
-These calls wait for a human: creating a sandbox with network access, and reading logs of a container Pier did not create. If nobody answers within two minutes, or no approver is available, the call is denied. Treat a denial as the user's answer; do not retry the same request in a loop.
+These calls wait for a human: creating a sandbox with network access, reading logs of a container Pier did not create, and `compose_up` or `compose_down` on a project an agent did not create. If nobody answers within two minutes, or no approver is available, the call is denied. Treat a denial as the user's answer; do not retry the same request in a loop.
 
 ## Reporting back
 

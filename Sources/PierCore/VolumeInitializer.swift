@@ -28,6 +28,7 @@ struct VolumeInitializer: Sendable {
 
         var labels: [String: String] = [:]
         labels[ComposeLabel.project] = spec.labels[ComposeLabel.project]
+        labels[ComposeLabel.owner] = spec.labels[ComposeLabel.owner]
         for volume in newVolumes {
             try await resources.createVolume(name: volume.name, labels: labels)
         }

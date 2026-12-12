@@ -40,6 +40,7 @@ struct ApprovalRow: View {
         switch request.kind {
         case .networkSandbox: String(localized: "Create a sandbox with network access")
         case .readUnmanagedLogs: String(localized: "Read logs of a container not managed by Pier")
+        case .modifyUserProject: String(localized: "Change a Compose project not created by an agent")
         }
     }
 }

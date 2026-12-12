@@ -13,6 +13,8 @@ public enum ComposeLabel {
     public static let restart = "pier.compose.restart"
     /// up のたびに設定を比べ、変わったコンテナだけ作り直すための目印。
     public static let configHash = "pier.compose.config_hash"
+    /// エージェントが作ったものにだけ付ける。ないものは人のものとみなし、判断できないときに安全側へ倒す。
+    public static let owner = "pier.compose.owner"
     /// /etc/hosts の書き直しはファイルを持たない常駐アプリも行うため、ネットワークごとの別名もラベルに残す。
     /// 形式は `<ネットワーク>:<別名>,<別名>;<ネットワーク>:...`。apple/container は値に = のあるラベルを拒否する。
     public static let networkAliases = "pier.compose.network_aliases"
@@ -40,6 +42,9 @@ public enum ComposeError: Error, Equatable {
     case networkSettingsChanged(network: String)
     /// ネットワークを作る手段を渡されていない。
     case networkManagementUnavailable
+    /// エージェントが作ったものではないプロジェクトを、エージェントが承認なしで変えようとした。
+    case projectNotOwnedByAgent(project: String)
+    case volumeNotAvailableToAgent(volume: String)
 }
 
 public struct HostsUpdateFailure: Sendable, Equatable {
@@ -82,6 +87,7 @@ public struct ComposeOrchestrator: Sendable {
     let maxNetworksPerProject: Int?
     /// 既存のネットワークにつなぐと、利用者が分けておいたコンテナに届いてしまう。エージェントからの up では許さない。
     let allowsExternalNetworks: Bool
+    let access: ComposeAccess
 
     public init(
         runtime: any ContainerRuntime,
@@ -89,6 +95,7 @@ public struct ComposeOrchestrator: Sendable {
         resources: (any ResourceRuntime)? = nil,
         maxNetworksPerProject: Int? = nil,
         allowsExternalNetworks: Bool = true,
+        access: ComposeAccess = .user,
         sleep: @escaping Sleeper = { try await Task.sleep(for: $0) }
     ) {
         self.runtime = runtime
@@ -96,6 +103,7 @@ public struct ComposeOrchestrator: Sendable {
         self.resources = resources
         self.maxNetworksPerProject = maxNetworksPerProject
         self.allowsExternalNetworks = allowsExternalNetworks
+        self.access = access
         self.sleep = sleep
     }
 
@@ -132,8 +140,11 @@ public struct ComposeOrchestrator: Sendable {
             (name, try makeSpec(service, serviceName: name, projectName: projectName, networkNames: networkNames))
         })
         let stages = try StartupPlanner.plan(project)
+        let containers = try await ps(projectName: projectName)
+        try await requireProjectAccess(projectName: projectName, containers: containers)
+        try await requireVolumeAccess(for: Array(specs.values), projectName: projectName, containers: containers)
         try await ensureNetworks(for: project, projectName: projectName, networkNames: networkNames, onEvent: onEvent)
-        let existing = Dictionary(uniqueKeysWithValues: try await ps(projectName: projectName).map { ($0.id, $0) })
+        let existing = Dictionary(uniqueKeysWithValues: containers.map { ($0.id, $0) })
 
         for stage in stages {
             // 同じ段のサービスは互いに依存しないので並列に起動し、VM起動待ちを重ねない
@@ -236,6 +247,7 @@ public struct ComposeOrchestrator: Sendable {
 
     public func down(projectName: String, onEvent: @escaping EventHandler = { _ in }) async throws {
         var remaining = try await ps(projectName: projectName)
+        try await requireProjectAccess(projectName: projectName, containers: remaining)
         while !remaining.isEmpty {
             let stage = Self.nextShutdownStage(remaining)
             try await withThrowingTaskGroup(of: Void.self) { group in
@@ -257,6 +269,8 @@ public struct ComposeOrchestrator: Sendable {
         // コンテナがつながったままだと消せないので、全部消した後に消す。ラベルのないもの（external など）には触れない
         guard let resources else { return }
         for network in try await resources.listNetworks() where network.labels[ComposeLabel.project] == projectName {
+            // 確かめた後に人が作ったネットワークは残す
+            if access == .agent && !Self.isOwnedByAgent(network.labels) { continue }
             try await resources.deleteNetwork(name: network.name)
             await onEvent(.networkDeleted(network: network.name))
         }
@@ -410,7 +424,8 @@ public struct ComposeOrchestrator: Sendable {
     }
 
     private func makeSpec(_ service: ComposeService, serviceName: String, projectName: String, networkNames: [String: String]) throws -> ContainerSpec {
-        var labels = [ComposeLabel.project: projectName, ComposeLabel.service: serviceName]
+        var labels = projectLabels(projectName)
+        labels[ComposeLabel.service] = serviceName
         let aliasEntries = service.networks.filter { !$0.aliases.isEmpty }.compactMap { network in
             networkNames[network.name].map { "\($0):\(network.aliases.joined(separator: ","))" }
         }

@@ -57,6 +57,9 @@ extension ComposeOrchestrator {
             if found.labels[ComposeLabel.project] != projectName {
                 throw ComposeError.networkNameConflict(network: name)
             }
+            if access == .agent && !Self.isOwnedByAgent(found.labels) {
+                throw ComposeError.projectNotOwnedByAgent(project: projectName)
+            }
             // つながったコンテナがあると作り直せないので、down からやり直してもらう
             if found.isInternal != (project.networks[key]?.isInternal ?? false) {
                 throw ComposeError.networkSettingsChanged(network: name)
@@ -68,7 +71,7 @@ extension ComposeOrchestrator {
                 name: name,
                 subnet: nil,
                 isInternal: project.networks[key]?.isInternal ?? false,
-                labels: [ComposeLabel.project: projectName]
+                labels: projectLabels(projectName)
             )
             await onEvent(.networkCreated(network: name))
         }

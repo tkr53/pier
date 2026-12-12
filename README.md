@@ -123,10 +123,22 @@ These operations ask a human for approval first:
 
 - Creating a sandbox with network access
 - Reading logs of a container Pier did not create
+- `compose_up` and `compose_down` on a Compose project an agent did not create (every time)
 
 If the Pier app is running, pending approvals appear in its window and menu bar. Otherwise Pier asks through the MCP client's confirmation dialog (elicitation), for example in Claude Code. If neither can ask, or nobody answers within 2 minutes, the operation is denied.
 
 Approval only guards operations that go through MCP. An agent with free shell access on the Mac can bypass Pier by running the `container` command directly.
+
+### Compose projects agents can change
+
+Without approval, agents can recreate and delete only projects that an agent created. Pier tells them apart by the label `pier.compose.owner=agent`, which it puts on the containers, networks, and volumes created through MCP.
+
+- **No label**: treated as yours. This includes every project made by a Pier version without this label, even if an agent created it. To hand one over, run `pier compose down` once and let the agent create it again.
+- **Mixed projects**: a project with even one container or network of yours is treated as yours. If you run `pier compose up` on an agent's project, you take it over.
+- **After approval**: approval covers that one operation. Anything it recreates gets no label, so the next operation needs approval again.
+- **Named volumes**: agents can mount only new volumes and volumes an agent created for the same project, not ones left behind after you run `down`. An approved `compose_up` can also use the project's own volumes. Taking over a project does not change the label on volumes an agent created, so recreate them before storing anything important.
+
+Agents are not told apart from one another. `compose_ps`, which only lists a project's containers, needs no approval. Services without `networks` all join the built-in `default` network, so they can also communicate with agents' containers; give a service `networks` to separate it.
 
 ### Image registry restrictions
 
@@ -136,7 +148,7 @@ So that agents cannot leak information through image names, MCP limits which reg
 claude mcp add pier --env PIER_ALLOWED_REGISTRIES=docker.io,ghcr.io -- /Applications/Pier.app/Contents/Helpers/pier mcp
 ```
 
-For the same reason, MCP also rejects `build` and host path mounts, and does not use host environment variables for interpolation (only default-value syntax takes effect). Named volumes are allowed. The human-facing `pier compose` has none of these restrictions.
+For the same reason, MCP also rejects `build` and host path mounts, and does not use host environment variables for interpolation (only default-value syntax takes effect). Named volumes are allowed within the limits above. The human-facing `pier compose` has none of these restrictions.
 
 ## Activity log
 
