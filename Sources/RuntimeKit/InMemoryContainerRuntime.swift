@@ -8,6 +8,7 @@ public actor InMemoryContainerRuntime: ContainerRuntime {
     private var specs: [String: ContainerSpec] = [:]
     private var files: [String: [String: Data]] = [:]
     private var metrics: [String: ContainerMetrics] = [:]
+    private var exitCodes: [String: Int32] = [:]
     private var execHandler: @Sendable (String, [String]) -> ExecResult = { _, _ in ExecResult(exitCode: 0) }
     public private(set) var lastExecTimeout: Duration?
 
@@ -72,6 +73,25 @@ public actor InMemoryContainerRuntime: ContainerRuntime {
     public func stats(id: String) throws -> ContainerMetrics {
         try requireRunning(id)
         return metrics[id] ?? ContainerMetrics()
+    }
+
+    /// 決めていないコンテナは、終わらないジョブと同じく待ち続ける。
+    public func setExitCode(_ code: Int32, for id: String) {
+        exitCodes[id] = code
+    }
+
+    public func startWaitingForExit(id: String) throws -> ExitCodeWaiter {
+        try start(id: id)
+        return { try await self.waitForExit(id: id) }
+    }
+
+    public func waitForExit(id: String) async throws -> Int32 {
+        try requireRunning(id)
+        while exitCodes[id] == nil {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        try updateStatus(id: id, to: .stopped)
+        return exitCodes[id]!
     }
 
     public func setMetrics(_ value: ContainerMetrics, for id: String) {

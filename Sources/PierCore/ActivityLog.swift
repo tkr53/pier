@@ -192,6 +192,16 @@ public struct ActivityRecordingRuntime: ContainerRuntime {
         try await base.stats(id: id)
     }
 
+    public func startWaitingForExit(id: String) async throws -> ExitCodeWaiter {
+        var waiter: ExitCodeWaiter?
+        try await record(.start, target: id) { waiter = try await base.startWaitingForExit(id: id) }
+        return waiter!
+    }
+
+    public func waitForExit(id: String) async throws -> Int32 {
+        try await base.waitForExit(id: id)
+    }
+
     private func record(
         _ action: ActivityAction,
         target: String,

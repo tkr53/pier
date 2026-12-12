@@ -39,4 +39,6 @@ public struct RegistryPolicyRuntime: ContainerRuntime {
         try await base.readFile(id: id, path: path, maxBytes: maxBytes)
     }
     public func stats(id: String) async throws -> ContainerMetrics { try await base.stats(id: id) }
+    public func startWaitingForExit(id: String) async throws -> ExitCodeWaiter { try await base.startWaitingForExit(id: id) }
+    public func waitForExit(id: String) async throws -> Int32 { try await base.waitForExit(id: id) }
 }

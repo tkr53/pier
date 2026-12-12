@@ -58,7 +58,7 @@ Supported keys:
 |---|---|
 | `image`・`ports`・`environment` | |
 | `command` | List or string form (split with shell quoting rules) |
-| `depends_on` | `condition: service_started` and `service_healthy` |
+| `depends_on` | `condition: service_started`, `service_healthy` and `service_completed_successfully` (dependents start only after the service exits with code 0; waits at most 15 minutes) |
 | `healthcheck` | `test` (CMD / CMD-SHELL / string), `interval`, `timeout`, `retries`, `start_period`. Used only when a dependent waits with `service_healthy`. Waits at most 15 minutes |
 | `volumes` | Host paths, named, and anonymous volumes. Short and long syntax. Named volumes become `<project>_<name>` |
 | `restart` | `no`, `always`, `unless-stopped`, `on-failure[:count]`. Works only while the Pier app is running (see below) |
@@ -76,7 +76,6 @@ Supported keys:
 sudo container system dns create pier
 ```
 - `down` stops dependencies after the services that depend on them.
-- `service_completed_successfully` is not supported.
 
 ### restart
 

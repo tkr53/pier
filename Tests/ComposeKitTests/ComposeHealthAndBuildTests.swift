@@ -57,10 +57,23 @@ struct ComposeHealthAndBuildTests {
         #expect(try service("    depends_on: [db]\n").healthyDependencies.isEmpty)
     }
 
-    @Test("service_completed_successfullyは未対応としてエラーにする")
+    @Test("depends_onのservice_completed_successfullyを読み分ける")
+    func parsesCompletedCondition() throws {
+        let app = try service("""
+            depends_on:
+              db:
+                condition: service_completed_successfully
+
+        """)
+        #expect(app.dependsOn == ["db"])
+        #expect(app.completedDependencies == ["db"])
+        #expect(app.healthyDependencies.isEmpty)
+    }
+
+    @Test("知らない条件はエラーにする")
     func rejectsUnsupportedCondition() {
         #expect(throws: (any Error).self) {
-            try service("    depends_on:\n      db:\n        condition: service_completed_successfully\n")
+            try service("    depends_on:\n      db:\n        condition: service_ready\n")
         }
     }
 

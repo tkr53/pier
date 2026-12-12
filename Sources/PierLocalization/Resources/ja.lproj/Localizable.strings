@@ -136,3 +136,7 @@
 "The image %@ of service %@ has no version tag, so it can change upstream (for example, to one that needs a license). Pin a specific version tag." = "サービス %2$@ のイメージ %1$@ にはバージョンのタグがないため、上流で中身が変わることがあります（ライセンスが必要なものに変わるなど）。バージョンのタグを指定してください";
 "Service %@ uses build, which works with pier compose up but is rejected when an agent runs compose_up." = "サービス %@ は build を使っています。pier compose up では動きますが、エージェントの compose_up では断られます";
 "Service %@ mounts the host path %@, which works with pier compose up but is rejected when an agent runs compose_up." = "サービス %1$@ はホストのパス %2$@ をマウントしています。pier compose up では動きますが、エージェントの compose_up では断られます";
+"waiting until it completes" = "終了するまで待機";
+"completed successfully" = "正常に終了";
+"Service %@ exited with code %lld. Services that depend on it with service_completed_successfully were not started." = "サービス %@ が終了コード %lld で終了しました。service_completed_successfully でこれに依存するサービスは起動していません";
+"Service %@ did not finish within 15 minutes. It is still running; services that depend on it were not started." = "サービス %@ が 15 分以内に終了しませんでした。サービスは動いたままで、これに依存するサービスは起動していません";

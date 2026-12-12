@@ -211,6 +211,12 @@ struct ToolFailure: Error {
             return "Service \(dependent) waits for \(service) to be healthy, but \(service) has no healthcheck. Add one or use condition: service_started."
         case ComposeError.unhealthy(let service):
             return "Service \(service) did not become healthy. Check its logs with container_logs; services that depend on it were not started."
+        case ComposeError.failedToComplete(let service, let exitCode):
+            return "Service \(service) exited with code \(exitCode), so services that wait for it with service_completed_successfully were not started. Check its logs with container_logs."
+        case ComposeError.completionTimedOut(let service):
+            return "Service \(service) did not finish within 15 minutes, so services that wait for it were not started. It is still running; check its logs with container_logs."
+        case ContainerRuntimeError.exitCodeUnavailable(let id):
+            return "Could not read the exit code of \"\(id)\". It may have stopped before Pier began waiting; run compose_up again."
         case ComposeError.sharedNamedVolume(let volume, let services):
             return "Volume \(volume) is used by \(services.joined(separator: ", ")). Apple's container runtime can attach a named volume to only one running container; give each service its own volume."
         case ComposeError.relativeHostPath(let service, let path):

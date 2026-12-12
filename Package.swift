@@ -42,6 +42,7 @@ let package = Package(
                 "RuntimeKit",
                 .product(name: "ContainerAPIClient", package: "container"),
                 .product(name: "ContainerResource", package: "container"),
+                .product(name: "ContainerXPC", package: "container"),
                 .product(name: "ContainerizationOCI", package: "containerization"),
                 .product(name: "ContainerizationExtras", package: "containerization"),
                 .product(name: "ArgumentParser", package: "swift-argument-parser"),
