@@ -113,6 +113,9 @@ struct RestartSupervisorTests {
         clock.advance(RestartSupervisor.stableRunTime + 1)
         #expect(try await supervisor.restartExited().isEmpty)
         try await runtime.stop(id: "api")
+        // on-failure は止まった直後には終了コードの返事を待つ
+        #expect(try await supervisor.restartExited().isEmpty)
+        clock.advance(RestartSupervisor.exitCodeGracePeriod + 1)
         #expect(try await supervisor.restartExited() == ["api"])
     }
 

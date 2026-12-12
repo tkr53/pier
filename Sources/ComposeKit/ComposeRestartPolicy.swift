@@ -3,7 +3,7 @@ public enum ComposeRestartPolicy: Sendable, Equatable {
     case no
     case always
     case unlessStopped
-    /// apple/container からは終了コードを得られないため、手動以外で止まったものを失敗とみなす。
+    /// 終了コードが分からなかったもの（アプリが見ていない間に止まったものなど）も失敗とみなす。
     case onFailure(maxRetries: Int?)
 
     public struct InvalidPolicy: Error, CustomStringConvertible, Equatable {
