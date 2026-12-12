@@ -28,6 +28,8 @@ public enum ComposeError: Error, Equatable {
     case buildNotAllowed(service: String)
     case missingHealthcheck(service: String, dependent: String)
     case unhealthy(service: String)
+    case failedToComplete(service: String, exitCode: Int32)
+    case completionTimedOut(service: String)
     /// 動いているコンテナに古い「名前 → IP」の行が残り、IP が使い回されると別のコンテナに届くため、成功にはしない。
     case hostsUpdateFailed(failures: [HostsUpdateFailure])
     case invalidNetworkName(String)
@@ -67,6 +69,8 @@ public enum ComposeEvent: Sendable, Equatable {
     case built(service: String, tag: String)
     case waitingUntilHealthy(service: String)
     case healthy(service: String)
+    case waitingUntilCompleted(service: String)
+    case completed(service: String)
     case volumeInitialized(volume: String)
     /// 新しいボリュームにイメージの中身を写せなかった。ボリュームは空（root 所有）のまま起動を続ける。
     case volumeInitializationFailed(volume: String, reason: String)
@@ -88,6 +92,7 @@ public struct ComposeOrchestrator: Sendable {
     /// 既存のネットワークにつなぐと、利用者が分けておいたコンテナに届いてしまう。エージェントからの up では許さない。
     let allowsExternalNetworks: Bool
     let access: ComposeAccess
+    private let completionTimeout: Duration
 
     public init(
         runtime: any ContainerRuntime,
@@ -96,7 +101,8 @@ public struct ComposeOrchestrator: Sendable {
         maxNetworksPerProject: Int? = nil,
         allowsExternalNetworks: Bool = true,
         access: ComposeAccess = .user,
-        sleep: @escaping Sleeper = { try await Task.sleep(for: $0) }
+        sleep: @escaping Sleeper = { try await Task.sleep(for: $0) },
+        completionTimeout: Duration = ComposeOrchestrator.maxHealthWait
     ) {
         self.runtime = runtime
         self.builder = builder
@@ -105,6 +111,7 @@ public struct ComposeOrchestrator: Sendable {
         self.allowsExternalNetworks = allowsExternalNetworks
         self.access = access
         self.sleep = sleep
+        self.completionTimeout = completionTimeout
     }
 
     public static func defaultImageTag(projectName: String, service: String) -> String {
@@ -140,21 +147,30 @@ public struct ComposeOrchestrator: Sendable {
         try await ensureNetworks(for: project, projectName: projectName, networkNames: networkNames, onEvent: onEvent)
         let existing = Dictionary(uniqueKeysWithValues: containers.map { ($0.id, $0) })
 
+        let completionGated = Set(project.services.values.flatMap(\.completedDependencies))
+
         for stage in stages {
             // 同じ段のサービスは互いに依存しないので並列に起動し、VM起動待ちを重ねない
-            try await withThrowingTaskGroup(of: Void.self) { group in
+            let exitWaiters = try await withThrowingTaskGroup(of: (String, ExitCodeWaiter?).self) { group in
                 for serviceName in stage {
                     let spec = specs[serviceName]!
                     let build = project.services[serviceName]?.build
+                    let waitsForExit = completionGated.contains(serviceName)
                     group.addTask {
-                        try await ensureRunning(spec, serviceName: serviceName, build: build, existing: existing[spec.id], onEvent: onEvent)
+                        let waiter = try await ensureRunning(
+                            spec, serviceName: serviceName, build: build, existing: existing[spec.id], waitsForExit: waitsForExit, onEvent: onEvent
+                        )
+                        return (serviceName, waiter)
                     }
                 }
-                try await group.waitForAll()
+                return try await group.reduce(into: [String: ExitCodeWaiter]()) { waiters, entry in
+                    if let waiter = entry.1 { waiters[entry.0] = waiter }
+                }
             }
             // 次の段のサービスが起動直後に依存先を名前で引けるよう、段ごとに書き直す
             try await updateHosts(projectName: projectName)
             try await waitUntilHealthy(stage.filter(healthGated(by: project).contains), in: project, specs: specs, onEvent: onEvent)
+            try await waitUntilCompleted(exitWaiters, onEvent: onEvent)
         }
     }
 
@@ -204,9 +220,39 @@ public struct ComposeOrchestrator: Sendable {
         }
     }
 
+    private func waitUntilCompleted(_ waiters: [String: ExitCodeWaiter], onEvent: @escaping EventHandler) async throws {
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            for (name, waiter) in waiters {
+                group.addTask {
+                    await onEvent(.waitingUntilCompleted(service: name))
+                    let exitCode = try await waitForExitCode(of: name, waiter)
+                    guard exitCode == 0 else { throw ComposeError.failedToComplete(service: name, exitCode: exitCode) }
+                    await onEvent(.completed(service: name))
+                }
+            }
+            try await group.waitForAll()
+        }
+    }
+
+    /// 終わらないジョブで up が返らなくならないよう、service_healthy と同じ上限で打ち切る。ジョブ自体は止めない。
+    private func waitForExitCode(of serviceName: String, _ waiter: @escaping ExitCodeWaiter) async throws -> Int32 {
+        try await withThrowingTaskGroup(of: Int32?.self) { group in
+            group.addTask { try await waiter() }
+            group.addTask {
+                try await Task.sleep(for: completionTimeout)
+                return nil
+            }
+            defer { group.cancelAll() }
+            guard let exitCode = try await group.next() ?? nil else {
+                throw ComposeError.completionTimedOut(service: serviceName)
+            }
+            return exitCode
+        }
+    }
+
     /// 設定値どおりだと何時間も up が返らない書き方ができるため、待ち全体と1回の判定に上限を設ける。
     /// 0 を許すと経過時間が進まずループが終わらなくなるため、下限も設ける。
-    static let maxHealthWait: Duration = .seconds(15 * 60)
+    public static let maxHealthWait: Duration = .seconds(15 * 60)
     static let healthCheckTimeoutRange: ClosedRange<Duration> = .seconds(1)...(.seconds(5 * 60))
     static let minHealthCheckInterval: Duration = .milliseconds(100)
 
@@ -358,8 +404,9 @@ public struct ComposeOrchestrator: Sendable {
         serviceName: String,
         build: ComposeBuild?,
         existing: ContainerSummary?,
+        waitsForExit: Bool,
         onEvent: @escaping EventHandler
-    ) async throws {
+    ) async throws -> ExitCodeWaiter? {
         var existing = existing
         let isRecreating = existing.map { Self.isOutdated($0, comparedTo: spec) } ?? false
         if let outdated = existing, isRecreating {
@@ -371,7 +418,8 @@ public struct ComposeOrchestrator: Sendable {
         }
         if existing?.status == .running {
             await onEvent(.alreadyRunning(service: serviceName, containerID: spec.id))
-            return
+            guard waitsForExit else { return nil }
+            return { try await runtime.waitForExit(id: spec.id) }
         }
         if existing == nil {
             // そのまま使い続けるコンテナにはビルドしても反映されないので、作るときだけビルドする
@@ -385,8 +433,14 @@ public struct ComposeOrchestrator: Sendable {
             try await runtime.create(spec)
             await onEvent(isRecreating ? .recreated(service: serviceName, containerID: spec.id) : .created(service: serviceName, containerID: spec.id))
         }
-        try await runtime.start(id: spec.id)
+        var waiter: ExitCodeWaiter?
+        if waitsForExit {
+            waiter = try await runtime.startWaitingForExit(id: spec.id)
+        } else {
+            try await runtime.start(id: spec.id)
+        }
         await onEvent(.started(service: serviceName, containerID: spec.id))
+        return waiter
     }
 
     /// ハッシュのないコンテナは以前の Pier が作ったもので、変わったか分からない。作り直すと中のファイルが消えるので触らない。

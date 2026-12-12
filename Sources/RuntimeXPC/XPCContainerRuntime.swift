@@ -2,6 +2,7 @@ import ArgumentParser
 import Foundation
 import ContainerAPIClient
 import ContainerResource
+import ContainerXPC
 import Logging
 import RuntimeKit
 
@@ -57,6 +58,41 @@ public struct XPCContainerRuntime: ContainerRuntime {
         let process = try await client.bootstrap(id: id, stdio: io.stdio)
         try await process.start()
         try io.closeAfterStart()
+    }
+
+    public func startWaitingForExit(id: String) async throws -> ExitCodeWaiter {
+        let io = try ProcessIO.create(tty: false, interactive: false, detach: true)
+        defer { try? io.close() }
+        let process = try await client.bootstrap(id: id, stdio: io.stdio)
+        // 終わると apiserver がランタイムごと片付けて終了コードが読めなくなるので、プロセスを動かす前に待ちを送っておく
+        let exitCode = AbandonableResult { try await process.wait() }
+        try await process.start()
+        try io.closeAfterStart()
+        return { try await self.exitCode(of: id, from: exitCode) }
+    }
+
+    /// ContainerClient は init プロセスの待ちを bootstrap の戻り値としてしか渡さないため、同じ XPC を直接送る。
+    public func waitForExit(id: String) async throws -> Int32 {
+        let exitCode = AbandonableResult {
+            let request = XPCMessage(route: .containerWait)
+            request.set(key: .id, value: id)
+            request.set(key: .processIdentifier, value: id)
+            let reply = try await XPCClient(service: Self.apiServerService).send(request)
+            return Int32(reply.int64(key: .exitCode))
+        }
+        return try await self.exitCode(of: id, from: exitCode)
+    }
+
+    private func exitCode(of id: String, from result: AbandonableResult<Int32>) async throws -> Int32 {
+        do {
+            return try await result.value()
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            // 待ちが届く前に終わっていると、ランタイムが片付けられていて読めない
+            log.error("could not read the exit code", metadata: ["id": "\(id)", "error": "\(error)"])
+            throw ContainerRuntimeError.exitCodeUnavailable(id: id)
+        }
     }
 
     public func stop(id: String) async throws {
@@ -187,6 +223,7 @@ public struct XPCContainerRuntime: ContainerRuntime {
         )
     }
 
+    private static let apiServerService = "com.apple.container.apiserver"
     private static let maxExecOutputBytes = 64 * 1024
     /// プロセス終了後、パイプに残った出力を読み切るまで待つ上限
     private static let outputDrainGracePeriod: Duration = .seconds(2)

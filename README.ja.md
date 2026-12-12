@@ -58,7 +58,7 @@ pier compose check   # ファイルを変えずに、apple/container で動き�
 |---|---|
 | `image`・`ports`・`environment` | |
 | `command` | リスト形式と文字列形式（シェルと同じ引用規則で分割） |
-| `depends_on` | `condition: service_started` と `service_healthy` |
+| `depends_on` | `condition: service_started`・`service_healthy`・`service_completed_successfully`（終了コード 0 で終わってから依存先を起動。待ちは最長 15 分） |
 | `healthcheck` | `test`（CMD / CMD-SHELL / 文字列）・`interval`・`timeout`・`retries`・`start_period`。`service_healthy` で待たれているものだけ使う。待ちは最長 15 分 |
 | `volumes` | ホストのパス・名前付き・匿名。短い書式と長い書式。名前付きボリュームは `<プロジェクト>_<名前>` になる |
 | `restart` | `no`・`always`・`unless-stopped`・`on-failure[:回数]`。Pier のアプリが起動している間だけ働く（後述） |
@@ -76,7 +76,6 @@ pier compose check   # ファイルを変えずに、apple/container で動き�
 sudo container system dns create pier
 ```
 - `down` は依存される側を後に止めます。
-- `service_completed_successfully` には未対応です。
 
 ### restart
 

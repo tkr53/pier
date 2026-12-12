@@ -16,6 +16,24 @@ public protocol ContainerRuntime: Sendable {
     func readFile(id: String, path: String, maxBytes: Int) async throws -> Data
     /// 実行中のコンテナの累積メトリクス。CPU使用率は2回の計測の差分から求める。
     func stats(id: String) async throws -> ContainerMetrics
+    /// 起動し、init プロセスの終了コードを待つ関数を返す。apple/container は終わったコンテナの終了コードを残さないため、
+    /// 起動より前に待ちを登録して、すぐ終わるプロセスでも取りこぼさないようにする。返す関数はキャンセルに応じること。
+    func startWaitingForExit(id: String) async throws -> ExitCodeWaiter
+    /// 動いているコンテナの init プロセスの終了コードを待つ。キャンセルに応じること。
+    func waitForExit(id: String) async throws -> Int32
+}
+
+public typealias ExitCodeWaiter = @Sendable () async throws -> Int32
+
+/// 終了コードを扱わない（テスト用などの）ランタイムは、使われたときに分かるよう失敗する。
+extension ContainerRuntime {
+    public func startWaitingForExit(id: String) async throws -> ExitCodeWaiter {
+        throw ContainerRuntimeError.exitCodeUnavailable(id: id)
+    }
+
+    public func waitForExit(id: String) async throws -> Int32 {
+        throw ContainerRuntimeError.exitCodeUnavailable(id: id)
+    }
 }
 
 public struct ContainerMetrics: Sendable, Equatable {
@@ -183,4 +201,5 @@ public enum ContainerRuntimeError: Error, Equatable {
     case registryNotAllowed(String)
     case hostMountNotAllowed(String)
     case invalidVolume(String)
+    case exitCodeUnavailable(id: String)
 }

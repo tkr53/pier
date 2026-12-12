@@ -85,6 +85,8 @@ func printEvent(_ event: ComposeEvent) {
     case .built(let service, let tag): print("⚒ \(service)  " + String(localized: "built", bundle: .pierLocalized) + "  (\(tag))")
     case .waitingUntilHealthy(let service): print("… \(service)  " + String(localized: "waiting until healthy", bundle: .pierLocalized))
     case .healthy(let service): print("✔ \(service)  " + String(localized: "healthy", bundle: .pierLocalized))
+    case .waitingUntilCompleted(let service): print("… \(service)  " + String(localized: "waiting until it completes", bundle: .pierLocalized))
+    case .completed(let service): print("✔ \(service)  " + String(localized: "completed successfully", bundle: .pierLocalized))
     case .volumeInitialized(let volume): print("✚ \(volume)  " + String(localized: "volume initialized from the image", bundle: .pierLocalized))
     case .volumeInitializationFailed(let volume, let reason): print("⚠ \(volume)  " + String(localized: "could not initialize the volume from the image: \(reason)", bundle: .pierLocalized))
     case .networkCreated(let network): print("✚ \(network)  " + String(localized: "network created", bundle: .pierLocalized))
@@ -211,6 +213,10 @@ extension ComposeError: CustomStringConvertible {
             String(localized: "\(dependent) waits for \(service) to become healthy, but \(service) has no healthcheck", bundle: .pierLocalized)
         case .unhealthy(let service):
             String(localized: "Service \(service) did not become healthy. Services that depend on it were not started.", bundle: .pierLocalized)
+        case .failedToComplete(let service, let exitCode):
+            String(localized: "Service \(service) exited with code \(Int(exitCode)). Services that depend on it with service_completed_successfully were not started.", bundle: .pierLocalized)
+        case .completionTimedOut(let service):
+            String(localized: "Service \(service) did not finish within 15 minutes. It is still running; services that depend on it were not started.", bundle: .pierLocalized)
         case .sharedNamedVolume(let volume, let services):
             String(localized: "Volume \(volume) is shared by \(services.joined(separator: ", ")). In apple/container a named volume can be attached to only one container at a time, so give each service its own volume.", bundle: .pierLocalized)
         case .hostsUpdateFailed(let failures):
