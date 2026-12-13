@@ -138,7 +138,7 @@ Without approval, agents can recreate and delete only projects that an agent cre
 - **After approval**: approval covers that one operation. Anything it recreates gets no label, so the next operation needs approval again.
 - **Named volumes**: agents can mount only new volumes and volumes an agent created for the same project, not ones left behind after you run `down`. An approved `compose_up` can also use the project's own volumes. Taking over a project does not change the label on volumes an agent created, so recreate them before storing anything important.
 
-Agents are not told apart from one another. `compose_ps`, which only lists a project's containers, needs no approval. Services without `networks` all join the built-in `default` network, so they can also communicate with agents' containers; give a service `networks` to separate it.
+Agents are not told apart from one another. The approval shows the name the MCP client gives itself, but that name is not verified. `compose_ps`, which only lists a project's containers, needs no approval. Services without `networks` all join the built-in `default` network, so they can also communicate with agents' containers; give a service `networks` to separate it.
 
 ### Image registry restrictions
 
