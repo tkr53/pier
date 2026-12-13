@@ -5,6 +5,7 @@ import SwiftUI
 enum SidebarItem: Hashable {
     case overview
     case activity
+    case containers
     case volumes
     case networks
     case container(String)
@@ -20,6 +21,7 @@ struct ContentView: View {
                 Section {
                     Label("Overview", systemImage: "gauge.with.dots.needle.33percent").tag(SidebarItem.overview)
                     Label("Activity", systemImage: "list.bullet.rectangle").tag(SidebarItem.activity)
+                    Label("Containers", systemImage: "shippingbox").tag(SidebarItem.containers)
                     Label("Volumes", systemImage: "externaldrive").tag(SidebarItem.volumes)
                     Label("Networks", systemImage: "network").tag(SidebarItem.networks)
                 }
@@ -38,6 +40,7 @@ struct ContentView: View {
             Group {
                 switch selection {
                 case .activity: ActivityView()
+                case .containers: ContainersView(sidebarSelection: $selection)
                 case .volumes: VolumesView()
                 case .networks: NetworksView()
                 case .container(let id): ContainerDetailView(containerID: id)

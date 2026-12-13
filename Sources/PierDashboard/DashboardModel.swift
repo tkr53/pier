@@ -107,6 +107,23 @@ public final class DashboardModel {
     public func stop(id: String) async { await perform(on: id) { try await $0.stop(id: id) } }
     public func delete(id: String) async { await perform(on: id) { try await $0.delete(id: id) } }
 
+    /// 選んだうち実行中のものだけを止める。
+    public func stop(ids: Set<String>) async {
+        let runningIDs = ids.filter { id in groups.all.contains { $0.id == id && $0.status == .running } }
+        await performBulk(on: runningIDs) { runtime, id in try await runtime.stop(id: id) }
+    }
+
+    /// 実行中のものは止めてから消す。
+    public func delete(ids: Set<String>) async {
+        let runningIDs = Set(groups.all.filter { $0.status == .running }.map(\.id))
+        await performBulk(on: ids) { runtime, id in
+            if runningIDs.contains(id) {
+                try await runtime.stop(id: id)
+            }
+            try await runtime.delete(id: id)
+        }
+    }
+
     @discardableResult
     public func createVolume(name: String) async -> Bool {
         await performOnResources { try await $0.createVolume(name: name.trimmingCharacters(in: .whitespaces)) }
@@ -160,6 +177,34 @@ public final class DashboardModel {
             await refresh()
         } catch {
             lastError = String(describing: error)
+        }
+    }
+
+    /// 1件ずつ待つと停止の数秒が件数分積み重なるため並べて送る。1件が失敗しても残りは続け、読み直したあとに失敗をまとめて知らせる。
+    private func performBulk(on ids: Set<String>, _ action: @escaping @Sendable (any ContainerRuntime, String) async throws -> Void) async {
+        let targetIDs = ids.filter { pendingIDs.insert($0).inserted }
+        defer { pendingIDs.subtract(targetIDs) }
+        let runtime = runtime
+        let failures = await withTaskGroup(of: String?.self) { group in
+            for id in targetIDs {
+                group.addTask {
+                    do {
+                        try await action(runtime, id)
+                        return nil
+                    } catch {
+                        return "\(id): \(error)"
+                    }
+                }
+            }
+            var failures: [String] = []
+            for await failure in group {
+                if let failure { failures.append(failure) }
+            }
+            return failures
+        }
+        await refresh()
+        if !failures.isEmpty {
+            lastError = failures.sorted().joined(separator: "\n")
         }
     }
 

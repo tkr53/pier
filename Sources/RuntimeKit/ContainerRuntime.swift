@@ -166,7 +166,7 @@ public struct ExecResult: Sendable, Equatable {
     }
 }
 
-public struct ContainerSummary: Sendable, Equatable {
+public struct ContainerSummary: Sendable, Equatable, Identifiable {
     public var id: String
     public var image: String
     public var status: ContainerStatus
