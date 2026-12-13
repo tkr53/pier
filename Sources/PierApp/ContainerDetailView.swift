@@ -9,6 +9,8 @@ struct ContainerDetailView: View {
 
     @Environment(DashboardModel.self) private var model
     let containerID: String
+    /// サイドバーにはコンテナの行がなく、詳細から一覧へ戻る入口がここしかないため
+    let showContainerList: () -> Void
     @State private var logLines: [String] = []
     @State private var isConfirmingDelete = false
 
@@ -25,6 +27,11 @@ struct ContainerDetailView: View {
                 .padding(20)
             }
             .navigationTitle(container.id)
+            .toolbar {
+                ToolbarItem(placement: .navigation) {
+                    Button("Containers", systemImage: "chevron.left", action: showContainerList)
+                }
+            }
             .task(id: containerID) { await reloadLogs() }
         } else {
             ContentUnavailableView("Container not found", systemImage: "shippingbox", description: Text("It may have been deleted."))

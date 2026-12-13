@@ -389,6 +389,33 @@ public struct ComposeOrchestrator: Sendable {
         }
     }
 
+    /// まとめて起動するものを、一緒に起動する依存先がすべて前の段階に入るよう分ける。
+    /// 一緒に起動しない依存先は動いているか人が止めたものなので待たない。
+    public static func startupStages(_ containers: [ContainerSummary]) -> [[ContainerSummary]] {
+        func serviceKey(project: String, service: String) -> String { "\(project)/\(service)" }
+        func dependencyKeys(of container: ContainerSummary) -> [String] {
+            guard let project = container.labels[ComposeLabel.project] else { return [] }
+            return (container.labels[ComposeLabel.dependsOn] ?? "").split(separator: ",").map { serviceKey(project: project, service: String($0)) }
+        }
+
+        var remaining = containers
+        var stages: [[ContainerSummary]] = []
+        while !remaining.isEmpty {
+            let waitingKeys = Set(remaining.compactMap { container in
+                container.labels[ComposeLabel.project].flatMap { project in
+                    container.labels[ComposeLabel.service].map { serviceKey(project: project, service: $0) }
+                }
+            })
+            let ready = remaining.filter { dependencyKeys(of: $0).allSatisfy { !waitingKeys.contains($0) } }
+            // ラベルが手で書き換えられて循環した場合でも起動できなくならないよう、残りを一度に起動する
+            let stage = ready.isEmpty ? remaining : ready
+            stages.append(stage)
+            let stageIDs = Set(stage.map(\.id))
+            remaining.removeAll { stageIDs.contains($0.id) }
+        }
+        return stages
+    }
+
     /// 残っているどのコンテナからも依存されていないものを先に止める。起動の逆順になる。
     static func nextShutdownStage(_ containers: [ContainerSummary]) -> [ContainerSummary] {
         let neededServices = Set(containers.flatMap { container in

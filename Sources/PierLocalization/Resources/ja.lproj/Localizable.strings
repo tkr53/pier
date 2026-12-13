@@ -148,4 +148,12 @@
 "Not set" = "未設定";
 "Pier can't alert you about pending approvals while it is in the background. Turn on notifications for Pier." = "Pier が背面にあるときに承認待ちを知らせられません。Pier の通知をオンにしてください。";
 "Open Notification Settings" = "通知の設定を開く";
+"Containers" = "コンテナ";
+"Status" = "状態";
+"Delete %lld containers?" = "%lld 件のコンテナを削除しますか？";
+"%lld running containers will be stopped first. This cannot be undone." = "実行中の %lld 件は停止してから削除します。元に戻せません。";
+"Image" = "イメージ";
+" · %lld/%lld running" = " · %lld/%lld 実行中";
+"Stop Project" = "プロジェクトを停止";
+"Start Project" = "プロジェクトを開始";
 "Start apple/container when Pier launches" = "Pier の起動時に apple/container も起動";
