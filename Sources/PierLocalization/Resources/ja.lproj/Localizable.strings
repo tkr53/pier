@@ -156,3 +156,4 @@
 " · %lld/%lld running" = " · %lld/%lld 実行中";
 "Stop Project" = "プロジェクトを停止";
 "Start Project" = "プロジェクトを開始";
+"Start apple/container when Pier launches" = "Pier の起動時に apple/container も起動";

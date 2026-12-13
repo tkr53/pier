@@ -7,6 +7,7 @@ struct SettingsView: View {
 
     @Environment(ApprovalNotifier.self) private var notifier
 
+    @AppStorage(SettingsKey.startsContainerSystemAtLaunch) private var startsContainerSystemAtLaunch = true
     @State private var isLaunchAtLoginEnabled = SMAppService.mainApp.status != .notRegistered
     @State private var loginItemError: String?
 
@@ -22,6 +23,7 @@ struct SettingsView: View {
                 if let loginItemError {
                     Text(loginItemError).font(.caption).foregroundStyle(.red)
                 }
+                Toggle("Start apple/container when Pier launches", isOn: $startsContainerSystemAtLaunch)
             }
             Section("Approvals") {
                 LabeledContent("Notifications") {
