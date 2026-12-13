@@ -9,18 +9,29 @@ struct ContainersView: View {
     @State private var selection: Set<ContainerSummary.ID> = []
     @State private var deleting: Set<ContainerSummary.ID> = []
 
+    @State private var collapsedSections: Set<ContainerSection.ID> = []
+
     var body: some View {
-        Table(model.groups.all, selection: $selection) {
+        Table(of: ContainerSummary.self, selection: $selection) {
             TableColumn("Name") { container in
                 HStack {
                     StatusDot(status: container.status)
                     Text(container.id).monospaced()
                 }
             }
-            .width(min: 180, ideal: 260)
+            .width(min: 180, ideal: 280)
             TableColumn("Status") { Text($0.status.rawValue).foregroundStyle(.secondary) }.width(80)
-            TableColumn("Group") { Text(groupName(of: $0)) }.width(min: 100, ideal: 160)
             TableColumn("Image") { Text($0.image).monospaced().foregroundStyle(.secondary) }
+        } rows: {
+            ForEach(model.groups.sections) { section in
+                Section {
+                    if !collapsedSections.contains(section.id) {
+                        ForEach(section.containers) { TableRow($0) }
+                    }
+                } header: {
+                    sectionHeader(section)
+                }
+            }
         }
         .contextMenu(forSelectionType: ContainerSummary.ID.self) { ids in
             actionButtons(for: ids)
@@ -47,6 +58,42 @@ struct ContainersView: View {
         .navigationTitle("Containers")
     }
 
+    private func sectionHeader(_ section: ContainerSection) -> some View {
+        let isCollapsed = collapsedSections.contains(section.id)
+        let runningIDs = Set(section.containers.filter { $0.status == .running }.map(\.id))
+        return HStack {
+            Button {
+                if isCollapsed {
+                    collapsedSections.remove(section.id)
+                } else {
+                    collapsedSections.insert(section.id)
+                }
+            } label: {
+                Label {
+                    Text(title(of: section.kind))
+                    + Text(" · \(section.runningCount)/\(section.containers.count) running").foregroundStyle(.secondary)
+                } icon: {
+                    Image(systemName: isCollapsed ? "chevron.right" : "chevron.down")
+                }
+            }
+            .buttonStyle(.plain)
+            Spacer()
+            if case .project = section.kind {
+                Button("Stop Project") { Task { await model.stop(ids: runningIDs) } }
+                    .controlSize(.small)
+                    .disabled(runningIDs.isEmpty)
+            }
+        }
+    }
+
+    private func title(of kind: ContainerSection.Kind) -> String {
+        switch kind {
+        case .project(let name): "Compose: \(name)"
+        case .sandboxes: String(localized: "Sandboxes")
+        case .others: String(localized: "Other")
+        }
+    }
+
     @ViewBuilder
     private func actionButtons(for ids: Set<ContainerSummary.ID>) -> some View {
         Button("Stop", systemImage: "stop.fill") {
@@ -71,11 +118,5 @@ struct ContainersView: View {
 
     private func runningCount(in ids: Set<ContainerSummary.ID>) -> Int {
         model.groups.all.filter { ids.contains($0.id) && $0.status == .running }.count
-    }
-
-    private func groupName(of container: ContainerSummary) -> String {
-        if let project = container.labels[ComposeLabel.project] { return "Compose: \(project)" }
-        if container.labels[SandboxLabel.sandbox] == "true" { return String(localized: "Sandboxes") }
-        return String(localized: "Other")
     }
 }

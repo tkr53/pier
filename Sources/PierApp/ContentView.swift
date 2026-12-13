@@ -25,15 +25,6 @@ struct ContentView: View {
                     Label("Volumes", systemImage: "externaldrive").tag(SidebarItem.volumes)
                     Label("Networks", systemImage: "network").tag(SidebarItem.networks)
                 }
-                ForEach(model.groups.projects) { project in
-                    Section("Compose: \(project.name)") { containerRows(project.containers) }
-                }
-                if !model.groups.sandboxes.isEmpty {
-                    Section("Sandboxes") { containerRows(model.groups.sandboxes) }
-                }
-                if !model.groups.others.isEmpty {
-                    Section("Other") { containerRows(model.groups.others) }
-                }
             }
             .navigationSplitViewColumnWidth(min: 220, ideal: 250)
         } detail: {
@@ -43,7 +34,7 @@ struct ContentView: View {
                 case .containers: ContainersView(sidebarSelection: $selection)
                 case .volumes: VolumesView()
                 case .networks: NetworksView()
-                case .container(let id): ContainerDetailView(containerID: id)
+                case .container(let id): ContainerDetailView(containerID: id) { selection = .containers }
                 case .overview, nil: OverviewView(selection: $selection)
                 }
             }
@@ -51,16 +42,6 @@ struct ContentView: View {
             .safeAreaInset(edge: .top) { ApprovalBanner() }
         }
         .safeAreaInset(edge: .bottom) { ErrorBanner() }
-    }
-
-    private func containerRows(_ containers: [ContainerSummary]) -> some View {
-        ForEach(containers, id: \.id) { container in
-            HStack {
-                StatusDot(status: container.status)
-                Text(container.id).lineLimit(1)
-            }
-            .tag(SidebarItem.container(container.id))
-        }
     }
 }
 

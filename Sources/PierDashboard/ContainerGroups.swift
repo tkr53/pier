@@ -8,6 +8,23 @@ public struct ComposeProjectGroup: Sendable, Equatable, Identifiable {
     public var id: String { name }
 }
 
+public struct ContainerSection: Sendable, Equatable, Identifiable {
+    public enum Kind: Sendable, Hashable {
+        case project(String)
+        case sandboxes
+        case others
+    }
+
+    public var kind: Kind
+    public var containers: [ContainerSummary]
+
+    public var id: Kind { kind }
+
+    public var runningCount: Int {
+        containers.filter { $0.status == .running }.count
+    }
+}
+
 /// 状態はラベルにしか持たないので、表示の分類もラベルだけから決める。
 public struct ContainerGroups: Sendable, Equatable {
     public var projects: [ComposeProjectGroup] = []
@@ -33,6 +50,12 @@ public struct ContainerGroups: Sendable, Equatable {
 
     public var all: [ContainerSummary] {
         projects.flatMap(\.containers) + sandboxes + others
+    }
+
+    public var sections: [ContainerSection] {
+        let candidates = projects.map { ContainerSection(kind: .project($0.name), containers: $0.containers) }
+            + [ContainerSection(kind: .sandboxes, containers: sandboxes), ContainerSection(kind: .others, containers: others)]
+        return candidates.filter { !$0.containers.isEmpty }
     }
 
     public var runningCount: Int {

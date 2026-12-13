@@ -24,6 +24,23 @@ struct ContainerGroupsTests {
         #expect(groups.others.map(\.id) == ["manual"])
         #expect(groups.runningCount == 4)
     }
+
+    @Test("表示用のセクションはプロジェクト、サンドボックス、その他の順で、空のグループは出さない")
+    func sectionsInDisplayOrder() {
+        let containers = [
+            ContainerSummary(id: "manual", image: "redis", status: .running),
+            ContainerSummary(id: "shop-web", image: "nginx", status: .running, labels: [ComposeLabel.project: "shop"]),
+            ContainerSummary(id: "shop-db", image: "postgres", status: .stopped, labels: [ComposeLabel.project: "shop"]),
+            ContainerSummary(id: "blog-db", image: "postgres", status: .stopped, labels: [ComposeLabel.project: "blog"]),
+        ]
+
+        let sections = ContainerGroups(containers).sections
+
+        #expect(sections.map(\.kind) == [.project("blog"), .project("shop"), .others])
+        #expect(sections[1].containers.map(\.id) == ["shop-db", "shop-web"])
+        #expect(sections.map(\.runningCount) == [0, 1, 1])
+        #expect(Set(sections.map(\.id)).count == sections.count)
+    }
 }
 
 @Suite("DashboardModel")
