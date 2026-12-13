@@ -148,3 +148,4 @@
 "Not set" = "未設定";
 "Pier can't alert you about pending approvals while it is in the background. Turn on notifications for Pier." = "Pier が背面にあるときに承認待ちを知らせられません。Pier の通知をオンにしてください。";
 "Open Notification Settings" = "通知の設定を開く";
+"Start apple/container when Pier launches" = "Pier の起動時に apple/container も起動";
