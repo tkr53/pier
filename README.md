@@ -125,7 +125,7 @@ These operations ask a human for approval first:
 - Reading logs of a container Pier did not create
 - `compose_up` and `compose_down` on a Compose project an agent did not create (every time)
 
-If the Pier app is running, pending approvals appear in its window and menu bar. Otherwise Pier asks through the MCP client's confirmation dialog (elicitation), for example in Claude Code. If neither can ask, or nobody answers within 2 minutes, the operation is denied.
+If the Pier app is running, pending approvals appear in its window and menu bar. When Pier is not in front, it also posts a notification that you can answer with Allow or Deny. Otherwise Pier asks through the MCP client's confirmation dialog (elicitation), for example in Claude Code. If neither can ask, or nobody answers within 2 minutes, the operation is denied.
 
 Approval only guards operations that go through MCP. An agent with free shell access on the Mac can bypass Pier by running the `container` command directly.
 
