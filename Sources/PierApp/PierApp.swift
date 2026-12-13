@@ -52,7 +52,7 @@ struct PierApp: App {
         }
         .menuBarExtraStyle(.window)
         Settings {
-            SettingsView()
+            SettingsView().environment(notifier)
         }
     }
 }

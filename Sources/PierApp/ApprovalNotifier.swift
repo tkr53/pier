@@ -1,20 +1,33 @@
 import AppKit
+import Observation
 import PierCore
 import PierDashboard
 import UserNotifications
 
+enum NotificationPermission {
+    /// .app として起動していないため通知を出せない
+    case unavailable
+    case notDetermined
+    case allowed
+    case denied
+}
+
 /// Pier を前面に出していなくても承認待ちに気づけるよう、システム通知で知らせ、通知からそのまま答えられるようにする。
 @MainActor
+@Observable
 final class ApprovalNotifier: NSObject, UNUserNotificationCenterDelegate {
     private static let categoryIdentifier = "approval"
     private static let allowActionIdentifier = "allow"
     private static let denyActionIdentifier = "deny"
 
-    private let model: DashboardModel
-    private let center: UNUserNotificationCenter?
-    private var tracker = ApprovalNotificationTracker()
+    /// 一度断られると許可の確認は二度と出ず、通知が来ないことに気づけないため、設定画面で案内できるよう状態を持つ。
+    private(set) var permission: NotificationPermission = .unavailable
+
+    @ObservationIgnored private let model: DashboardModel
+    @ObservationIgnored private let center: UNUserNotificationCenter?
+    @ObservationIgnored private var tracker = ApprovalNotificationTracker()
     /// 通知を押したときにメインウィンドウを開く。SwiftUI の openWindow は画面からしか取れないため、画面側が差し込む。
-    var openMainWindow: (() -> Void)?
+    @ObservationIgnored var openMainWindow: (() -> Void)?
 
     init(model: DashboardModel) {
         self.model = model
@@ -39,6 +52,20 @@ final class ApprovalNotifier: NSObject, UNUserNotificationCenterDelegate {
             } catch {
                 FileHandle.standardError.write(Data("pier: could not request notification permission: \(error)\n".utf8))
             }
+            await refreshPermission()
+        }
+        // システム設定で切り替えて戻ってきたときに、設定画面の案内を最新にする
+        NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { await self?.refreshPermission() }
+        }
+    }
+
+    func refreshPermission() async {
+        guard let center else { return }
+        permission = switch await center.notificationSettings().authorizationStatus {
+        case .notDetermined: .notDetermined
+        case .denied: .denied
+        default: .allowed
         }
     }
 

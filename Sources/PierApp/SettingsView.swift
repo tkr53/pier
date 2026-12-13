@@ -1,8 +1,11 @@
+import AppKit
 import ServiceManagement
 import SwiftUI
 
 struct SettingsView: View {
     private static let helperRelativePath = "Contents/Helpers/pier"
+
+    @Environment(ApprovalNotifier.self) private var notifier
 
     @State private var isLaunchAtLoginEnabled = SMAppService.mainApp.status != .notRegistered
     @State private var loginItemError: String?
@@ -20,6 +23,16 @@ struct SettingsView: View {
                     Text(loginItemError).font(.caption).foregroundStyle(.red)
                 }
             }
+            Section("Approvals") {
+                LabeledContent("Notifications") {
+                    Text(notificationStatus).foregroundStyle(notifier.permission == .denied ? .red : .secondary)
+                }
+                if notifier.permission == .denied {
+                    Text("Pier can't alert you about pending approvals while it is in the background. Turn on notifications for Pier.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Button("Open Notification Settings", action: openNotificationSettings)
+                }
+            }
             Section("AI agents") {
                 LabeledContent("MCP registration command") {
                     Text(mcpCommand).font(.caption.monospaced()).textSelection(.enabled)
@@ -28,6 +41,7 @@ struct SettingsView: View {
         }
         .formStyle(.grouped)
         .frame(width: 520)
+        .task { await notifier.refreshPermission() }
     }
 
     // swift run で起動した実行ファイルには Bundle 識別子がなく、ログイン項目として登録できない
@@ -40,6 +54,21 @@ struct SettingsView: View {
             ? Bundle.main.bundleURL.appendingPathComponent(Self.helperRelativePath).path
             : "<Pier.app>/\(Self.helperRelativePath)"
         return "claude mcp add pier -- '\(helper)' mcp"
+    }
+
+    private var notificationStatus: String {
+        switch notifier.permission {
+        case .allowed: String(localized: "On")
+        case .denied: String(localized: "Off")
+        case .notDetermined: String(localized: "Not set")
+        case .unavailable: String(localized: "Available only when Pier runs as an .app")
+        }
+    }
+
+    private func openNotificationSettings() {
+        guard let bundleIdentifier = Bundle.main.bundleIdentifier,
+              let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=\(bundleIdentifier)") else { return }
+        NSWorkspace.shared.open(url)
     }
 
     private func updateLoginItem(_ isEnabled: Bool) {
