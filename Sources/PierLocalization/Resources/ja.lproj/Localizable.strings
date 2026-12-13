@@ -17,7 +17,8 @@
 "All" = "すべて";
 "Allow" = "許可";
 "Allow Pier in System Settings › General › Login Items" = "システム設定 › 一般 › ログイン項目 で Pier を許可してください";
-"An agent is asking for approval: %@" = "エージェントが承認を求めています：%@";
+"An agent is asking for approval" = "エージェントが許可を求めています";
+"%@ is asking for approval" = "%@ が許可を求めています";
 "Auto-delete in " = "自動削除まで ";
 "Available only when Pier runs as an .app" = ".app として起動したときだけ設定できます";
 "Built-in" = "組み込み";
