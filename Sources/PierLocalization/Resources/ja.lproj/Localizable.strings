@@ -17,7 +17,8 @@
 "All" = "すべて";
 "Allow" = "許可";
 "Allow Pier in System Settings › General › Login Items" = "システム設定 › 一般 › ログイン項目 で Pier を許可してください";
-"An agent is asking for approval: %@" = "エージェントが承認を求めています：%@";
+"An agent is asking for approval" = "エージェントが許可を求めています";
+"%@ is asking for approval" = "%@ が許可を求めています";
 "Auto-delete in " = "自動削除まで ";
 "Available only when Pier runs as an .app" = ".app として起動したときだけ設定できます";
 "Built-in" = "組み込み";
@@ -140,3 +141,10 @@
 "completed successfully" = "正常に終了";
 "Service %@ exited with code %lld. Services that depend on it with service_completed_successfully were not started." = "サービス %@ が終了コード %lld で終了しました。service_completed_successfully でこれに依存するサービスは起動していません";
 "Service %@ did not finish within 15 minutes. It is still running; services that depend on it were not started." = "サービス %@ が 15 分以内に終了しませんでした。サービスは動いたままで、これに依存するサービスは起動していません";
+"Approvals" = "承認";
+"Notifications" = "通知";
+"On" = "オン";
+"Off" = "オフ";
+"Not set" = "未設定";
+"Pier can't alert you about pending approvals while it is in the background. Turn on notifications for Pier." = "Pier が背面にあるときに承認待ちを知らせられません。Pier の通知をオンにしてください。";
+"Open Notification Settings" = "通知の設定を開く";

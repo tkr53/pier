@@ -125,7 +125,7 @@ These operations ask a human for approval first:
 - Reading logs of a container Pier did not create
 - `compose_up` and `compose_down` on a Compose project an agent did not create (every time)
 
-If the Pier app is running, pending approvals appear in its window and menu bar. Otherwise Pier asks through the MCP client's confirmation dialog (elicitation), for example in Claude Code. If neither can ask, or nobody answers within 2 minutes, the operation is denied.
+If the Pier app is running, pending approvals appear in its window and menu bar. When Pier is not in front, it also posts a notification that you can answer with Allow or Deny. Otherwise Pier asks through the MCP client's confirmation dialog (elicitation), for example in Claude Code. If neither can ask, or nobody answers within 2 minutes, the operation is denied.
 
 Approval only guards operations that go through MCP. An agent with free shell access on the Mac can bypass Pier by running the `container` command directly.
 
@@ -138,7 +138,7 @@ Without approval, agents can recreate and delete only projects that an agent cre
 - **After approval**: approval covers that one operation. Anything it recreates gets no label, so the next operation needs approval again.
 - **Named volumes**: agents can mount only new volumes and volumes an agent created for the same project, not ones left behind after you run `down`. An approved `compose_up` can also use the project's own volumes. Taking over a project does not change the label on volumes an agent created, so recreate them before storing anything important.
 
-Agents are not told apart from one another. `compose_ps`, which only lists a project's containers, needs no approval. Services without `networks` all join the built-in `default` network, so they can also communicate with agents' containers; give a service `networks` to separate it.
+Agents are not told apart from one another. The approval shows the name the MCP client gives itself, but that name is not verified. `compose_ps`, which only lists a project's containers, needs no approval. Services without `networks` all join the built-in `default` network, so they can also communicate with agents' containers; give a service `networks` to separate it.
 
 ### Image registry restrictions
 

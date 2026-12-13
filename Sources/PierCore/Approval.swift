@@ -12,25 +12,34 @@ public struct ApprovalRequest: Codable, Sendable, Equatable, Identifiable {
     public var title: String
     public var detail: String
     public var requestedAt: Date
+    /// MCP クライアントが initialize で名乗った名前。自己申告なので、どのエージェントかの目安にしかならない。
+    public private(set) var requester: String?
 
     public static let maxDetailLength = 200
+    public static let maxRequesterLength = 60
 
     public init(id: UUID = UUID(), kind: ApprovalKind, title: String, detail: String, requestedAt: Date = Date()) {
         self.id = id
         self.kind = kind
         self.title = title
-        self.detail = Self.sanitize(detail)
+        self.detail = Self.sanitize(detail, maxLength: Self.maxDetailLength)
         self.requestedAt = requestedAt
+    }
+
+    public func labeled(requester: String?) -> ApprovalRequest {
+        var labeled = self
+        labeled.requester = requester.map { Self.sanitize($0, maxLength: Self.maxRequesterLength) }
+        return labeled
     }
 
     /// detail はエージェントが渡した値（イメージ名やコンテナ ID）なので、改行で偽の説明文を足して
     /// 承認画面を偽装できないよう、1行に収めて長さも切り詰める。
-    private static func sanitize(_ detail: String) -> String {
-        let singleLine = String(detail.unicodeScalars.map { scalar in
+    private static func sanitize(_ text: String, maxLength: Int) -> String {
+        let singleLine = String(text.unicodeScalars.map { scalar in
             CharacterSet.controlCharacters.contains(scalar) || CharacterSet.newlines.contains(scalar) ? " " : Character(scalar)
         })
-        guard singleLine.count > maxDetailLength else { return singleLine }
-        return singleLine.prefix(maxDetailLength) + "…"
+        guard singleLine.count > maxLength else { return singleLine }
+        return singleLine.prefix(maxLength) + "…"
     }
 }
 

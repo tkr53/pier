@@ -35,15 +35,18 @@ struct ContentView: View {
             }
             .navigationSplitViewColumnWidth(min: 220, ideal: 250)
         } detail: {
-            switch selection {
-            case .activity: ActivityView()
-            case .volumes: VolumesView()
-            case .networks: NetworksView()
-            case .container(let id): ContainerDetailView(containerID: id)
-            case .overview, nil: OverviewView(selection: $selection)
+            Group {
+                switch selection {
+                case .activity: ActivityView()
+                case .volumes: VolumesView()
+                case .networks: NetworksView()
+                case .container(let id): ContainerDetailView(containerID: id)
+                case .overview, nil: OverviewView(selection: $selection)
+                }
             }
+            // 分割ビュー全体に付けるとサイドバーの項目にかぶさるため、詳細側の上端に置く
+            .safeAreaInset(edge: .top) { ApprovalBanner() }
         }
-        .safeAreaInset(edge: .top) { ApprovalBanner() }
         .safeAreaInset(edge: .bottom) { ErrorBanner() }
     }
 

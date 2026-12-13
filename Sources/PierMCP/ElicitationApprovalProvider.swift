@@ -4,11 +4,31 @@ import PierCore
 /// ツールの処理系はサーバーより先に作られるため、サーバーへの参照は後から差し込む。
 public actor ServerReference {
     private(set) var server: Server?
+    private(set) var clientName: String?
 
     public init() {}
 
     public func set(_ server: Server) {
         self.server = server
+    }
+
+    public func setClientName(_ name: String) {
+        clientName = name
+    }
+}
+
+/// どのエージェントからの依頼かを承認画面に出すため、接続中のクライアント名を依頼に付ける。
+public struct RequesterLabelingApprover: ApprovalProvider {
+    private let base: any ApprovalProvider
+    private let reference: ServerReference
+
+    public init(base: any ApprovalProvider, server reference: ServerReference) {
+        self.base = base
+        self.reference = reference
+    }
+
+    public func decide(_ request: ApprovalRequest) async -> ApprovalDecision {
+        await base.decide(request.labeled(requester: await reference.clientName))
     }
 }
 
