@@ -9,13 +9,13 @@ import RuntimeKit
 /// apple/containerのデーモンとXPCで直接通信する実装。
 /// 設定の組み立ては本家CLIの `container run` と同じ `Utility.containerConfigFromFlags` に委ね、ポートやラベルの解釈を本家と一致させる。
 public struct XPCContainerRuntime: ContainerRuntime {
-    private let client = ContainerClient()
+    private let client = ReconnectingClient { ContainerClient() }
     private let log = Logger(label: "pier.runtime.xpc")
 
     public init() {}
 
     public func list() async throws -> [ContainerSummary] {
-        try await client.list().map { snapshot in
+        try await client.run { try await $0.list() }.map { snapshot in
             var summary = ContainerSummary(
                 id: snapshot.id,
                 image: snapshot.configuration.image.reference,
@@ -49,13 +49,13 @@ public struct XPCContainerRuntime: ContainerRuntime {
             progressUpdate: { _ in },
             log: log
         )
-        try await client.create(configuration: configuration, kernel: kernel, initImage: initImage)
+        try await client.run { try await $0.create(configuration: configuration, kernel: kernel, initImage: initImage) }
     }
 
     public func start(id: String) async throws {
         let io = try ProcessIO.create(tty: false, interactive: false, detach: true)
         defer { try? io.close() }
-        let process = try await client.bootstrap(id: id, stdio: io.stdio)
+        let process = try await client.run { try await $0.bootstrap(id: id, stdio: io.stdio) }
         try await process.start()
         try io.closeAfterStart()
     }
@@ -63,7 +63,7 @@ public struct XPCContainerRuntime: ContainerRuntime {
     public func startWaitingForExit(id: String) async throws -> ExitCodeWaiter {
         let io = try ProcessIO.create(tty: false, interactive: false, detach: true)
         defer { try? io.close() }
-        let process = try await client.bootstrap(id: id, stdio: io.stdio)
+        let process = try await client.run { try await $0.bootstrap(id: id, stdio: io.stdio) }
         // 終わると apiserver がランタイムごと片付けて終了コードが読めなくなるので、プロセスを動かす前に待ちを送っておく
         let exitCode = AbandonableResult { try await process.wait() }
         try await process.start()
@@ -96,16 +96,16 @@ public struct XPCContainerRuntime: ContainerRuntime {
     }
 
     public func stop(id: String) async throws {
-        try await client.stop(id: id)
+        try await client.run { try await $0.stop(id: id) }
     }
 
     public func delete(id: String) async throws {
-        try await client.delete(id: id)
+        try await client.run { try await $0.delete(id: id) }
     }
 
     public func logs(id: String, tailLines: Int) async throws -> [String] {
         // logs(id:) は [コンテナのstdio, ブートログ] を返す
-        guard let stdioLog = try await client.logs(id: id).first else { return [] }
+        guard let stdioLog = try await client.run { try await $0.logs(id: id) }.first else { return [] }
         defer { try? stdioLog.close() }
         return try LogTailReader.lastLines(of: stdioLog, count: tailLines)
     }
@@ -130,7 +130,7 @@ public struct XPCContainerRuntime: ContainerRuntime {
     }
 
     private func run(id: String, command: [String], timeout: Duration, outputLimit: Int) async throws -> ProcessOutput {
-        let snapshot = try await client.get(id: id)
+        let snapshot = try await client.run { try await $0.get(id: id) }
         guard snapshot.status == .running else { throw ContainerRuntimeError.notRunning(id: id) }
         guard let executable = command.first else { throw XPCRuntimeError.emptyCommand }
 
@@ -143,12 +143,14 @@ public struct XPCContainerRuntime: ContainerRuntime {
         let stderrPipe = Pipe()
         let stdout = ProcessOutputCollector(handle: stdoutPipe.fileHandleForReading, limit: outputLimit)
         let stderr = ProcessOutputCollector(handle: stderrPipe.fileHandleForReading, limit: Self.maxExecOutputBytes)
-        let process = try await client.createProcess(
-            containerId: id,
-            processId: UUID().uuidString.lowercased(),
-            configuration: configuration,
-            stdio: [nil, stdoutPipe.fileHandleForWriting, stderrPipe.fileHandleForWriting]
-        )
+        let process = try await client.run {
+            try await $0.createProcess(
+                containerId: id,
+                processId: UUID().uuidString.lowercased(),
+                configuration: configuration,
+                stdio: [nil, stdoutPipe.fileHandleForWriting, stderrPipe.fileHandleForWriting]
+            )
+        }
         try await process.start()
         // 書き込み側はXPCでデーモンに渡し済み。手元の複製を閉じないとEOFが届かない
         try stdoutPipe.fileHandleForWriting.close()
@@ -172,7 +174,7 @@ public struct XPCContainerRuntime: ContainerRuntime {
         try contents.write(to: temporaryURL, options: .withoutOverwriting)
         defer { try? FileManager.default.removeItem(at: temporaryURL) }
         do {
-            try await client.copyIn(id: id, source: temporaryURL.path, destination: path, createParents: true)
+            try await client.run { try await $0.copyIn(id: id, source: temporaryURL.path, destination: path, createParents: true) }
         } catch {
             if await isStopped(id: id, after: error) { throw ContainerRuntimeError.notRunning(id: id) }
             throw error
@@ -185,7 +187,7 @@ public struct XPCContainerRuntime: ContainerRuntime {
     private func isStopped(id: String, after error: any Error) async -> Bool {
         if Self.indicatesNotRunning(error, id: id) { return true }
         do {
-            return try await client.get(id: id).status == .stopped
+            return try await client.run { try await $0.get(id: id) }.status == .stopped
         } catch {
             log.warning("could not check whether the container is running", metadata: ["id": "\(id)", "error": "\(error)"])
             return false
@@ -212,7 +214,7 @@ public struct XPCContainerRuntime: ContainerRuntime {
     }
 
     public func stats(id: String) async throws -> ContainerMetrics {
-        let stats = try await client.stats(id: id)
+        let stats = try await client.run { try await $0.stats(id: id) }
         return ContainerMetrics(
             cpuUsageMicroseconds: stats.cpuUsageUsec,
             memoryUsageBytes: stats.memoryUsageBytes,

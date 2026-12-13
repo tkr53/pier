@@ -7,7 +7,7 @@ import RuntimeKit
 /// apple/container のボリュームとネットワークを XPC で操作する。作成の既定値は本家 CLI の `volume create`・`network create` に合わせる。
 public struct XPCResourceRuntime: ResourceRuntime {
     private static let networkPlugin = "container-network-vmnet"
-    private let networkClient = NetworkClient()
+    private let networkClient = ReconnectingClient { NetworkClient() }
 
     public init() {}
 
@@ -41,7 +41,7 @@ public struct XPCResourceRuntime: ResourceRuntime {
     }
 
     public func listNetworks() async throws -> [NetworkSummary] {
-        try await networkClient.list().map { network in
+        try await networkClient.run { try await $0.list() }.map { network in
             NetworkSummary(
                 name: network.name,
                 ipv4Subnet: network.status.ipv4Subnet.description,
@@ -63,10 +63,10 @@ public struct XPCResourceRuntime: ResourceRuntime {
             labels: try ResourceLabels(labels),
             plugin: Self.networkPlugin
         )
-        _ = try await networkClient.create(configuration: configuration)
+        _ = try await networkClient.run { try await $0.create(configuration: configuration) }
     }
 
     public func deleteNetwork(name: String) async throws {
-        try await networkClient.delete(id: name)
+        try await networkClient.run { try await $0.delete(id: name) }
     }
 }
