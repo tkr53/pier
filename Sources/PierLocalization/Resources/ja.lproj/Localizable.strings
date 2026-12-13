@@ -155,3 +155,4 @@
 "Image" = "イメージ";
 " · %lld/%lld running" = " · %lld/%lld 実行中";
 "Stop Project" = "プロジェクトを停止";
+"Start Project" = "プロジェクトを開始";

@@ -50,6 +50,47 @@ struct BulkContainerActionTests {
         #expect(model.groups.all.isEmpty)
     }
 
+    private func makeComposeModel() async throws -> (DashboardModel, InMemoryContainerRuntime, MemoryLog) {
+        let base = InMemoryContainerRuntime()
+        let services: [(String, String?)] = [("web", "api"), ("api", "db"), ("db", nil)]
+        for (service, dependency) in services {
+            var labels = [ComposeLabel.project: "shop", ComposeLabel.service: service]
+            labels[ComposeLabel.dependsOn] = dependency
+            try await base.create(ContainerSpec(id: "shop-\(service)", image: "nginx", labels: labels))
+        }
+        try await base.create(ContainerSpec(id: "manual", image: "redis"))
+        try await base.start(id: "manual")
+        let log = MemoryLog()
+        let model = DashboardModel(runtime: ActivityRecordingRuntime(base: base, log: log, actor: .gui), activityLog: log)
+        await model.refresh()
+        return (model, base, log)
+    }
+
+    @Test("止まっているものだけを依存先から順に起動する")
+    func startsStoppedContainersInDependencyOrder() async throws {
+        let (model, base, log) = try await makeComposeModel()
+
+        await model.start(ids: ["shop-web", "shop-api", "shop-db", "manual"])
+
+        #expect(try await base.list().allSatisfy { $0.status == .running })
+        let startedOrder = await log.events.filter { $0.action == .start }.map(\.target)
+        #expect(startedOrder == ["shop-db", "shop-api", "shop-web"])
+        #expect(model.lastError == nil)
+    }
+
+    @Test("起動したら、そのプロジェクトの /etc/hosts を書き直す（1件の起動でも）")
+    func refreshesHostsAfterStarting() async throws {
+        let (model, base, _) = try await makeComposeModel()
+        await model.start(ids: ["shop-db", "shop-api"])
+
+        await model.stop(ids: ["shop-db"])
+        await model.start(id: "shop-db")
+
+        let dbAddress = try #require(try await base.list().first { $0.id == "shop-db" }?.ipv4Address)
+        let hosts = String(decoding: try await base.readFile(id: "shop-api", path: "/etc/hosts", maxBytes: 1 << 16), as: UTF8.self)
+        #expect(hosts.contains("\(dbAddress)") && hosts.contains("db"))
+    }
+
     @Test("1件が失敗しても残りは続け、失敗を知らせる")
     func continuesAfterFailure() async throws {
         let (model, base, _) = try await makeModel(running: [], stopped: ["job"])

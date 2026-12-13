@@ -61,6 +61,7 @@ struct ContainersView: View {
     private func sectionHeader(_ section: ContainerSection) -> some View {
         let isCollapsed = collapsedSections.contains(section.id)
         let runningIDs = Set(section.containers.filter { $0.status == .running }.map(\.id))
+        let stoppedIDs = Set(section.containers.map(\.id)).subtracting(runningIDs)
         return HStack {
             Button {
                 if isCollapsed {
@@ -79,6 +80,9 @@ struct ContainersView: View {
             .buttonStyle(.plain)
             Spacer()
             if case .project = section.kind {
+                Button("Start Project") { Task { await model.start(ids: stoppedIDs) } }
+                    .controlSize(.small)
+                    .disabled(stoppedIDs.isEmpty)
                 Button("Stop Project") { Task { await model.stop(ids: runningIDs) } }
                     .controlSize(.small)
                     .disabled(runningIDs.isEmpty)
@@ -96,6 +100,10 @@ struct ContainersView: View {
 
     @ViewBuilder
     private func actionButtons(for ids: Set<ContainerSummary.ID>) -> some View {
+        Button("Start", systemImage: "play.fill") {
+            Task { await model.start(ids: ids) }
+        }
+        .disabled(runningCount(in: ids) == selectedCount(in: ids))
         Button("Stop", systemImage: "stop.fill") {
             Task { await model.stop(ids: ids) }
         }
@@ -114,6 +122,10 @@ struct ContainersView: View {
 
     private var isConfirmingDelete: Binding<Bool> {
         Binding(get: { !deleting.isEmpty }, set: { if !$0 { deleting = [] } })
+    }
+
+    private func selectedCount(in ids: Set<ContainerSummary.ID>) -> Int {
+        model.groups.all.filter { ids.contains($0.id) }.count
     }
 
     private func runningCount(in ids: Set<ContainerSummary.ID>) -> Int {

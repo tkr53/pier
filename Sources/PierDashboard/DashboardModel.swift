@@ -103,20 +103,46 @@ public final class DashboardModel {
         return expiresAt <= now()
     }
 
-    public func start(id: String) async { await perform(on: id) { try await $0.start(id: id) } }
+    public func start(id: String) async { await start(ids: [id]) }
     public func stop(id: String) async { await perform(on: id) { try await $0.stop(id: id) } }
     public func delete(id: String) async { await perform(on: id) { try await $0.delete(id: id) } }
+
+    /// 選んだうち止まっているものを依存先から順に起動し、Compose のものはサービス名で引けるよう /etc/hosts を書き直す。
+    /// 一覧にまだないものも試し、なければ失敗として知らせる。
+    public func start(ids: Set<String>) async {
+        let known = groups.all.filter { ids.contains($0.id) }
+        let unknownIDs = ids.subtracting(known.map(\.id))
+        let unknown = unknownIDs.map { ContainerSummary(id: $0, image: "", status: .unknown) }
+        let stages = ComposeOrchestrator.startupStages(known.filter { $0.status != .running } + unknown)
+        let projectsByID = Dictionary(uniqueKeysWithValues: known.compactMap { container in
+            container.labels[ComposeLabel.project].map { (container.id, $0) }
+        })
+        await performBulk(inStages: stages.map { Set($0.map(\.id)) }) { runtime, id in
+            try await runtime.start(id: id)
+        } afterward: { runtime, startedIDs in
+            let projects = Set(startedIDs.compactMap { projectsByID[$0] })
+            var failures: [String] = []
+            for project in projects.sorted() {
+                do {
+                    try await ComposeOrchestrator(runtime: runtime).refreshHosts(projectName: project)
+                } catch {
+                    failures.append("\(project): \(error)")
+                }
+            }
+            return failures
+        }
+    }
 
     /// 選んだうち実行中のものだけを止める。
     public func stop(ids: Set<String>) async {
         let runningIDs = ids.filter { id in groups.all.contains { $0.id == id && $0.status == .running } }
-        await performBulk(on: runningIDs) { runtime, id in try await runtime.stop(id: id) }
+        await performBulk(inStages: [runningIDs]) { runtime, id in try await runtime.stop(id: id) }
     }
 
     /// 実行中のものは止めてから消す。
     public func delete(ids: Set<String>) async {
         let runningIDs = Set(groups.all.filter { $0.status == .running }.map(\.id))
-        await performBulk(on: ids) { runtime, id in
+        await performBulk(inStages: [ids]) { runtime, id in
             if runningIDs.contains(id) {
                 try await runtime.stop(id: id)
             }
@@ -180,28 +206,38 @@ public final class DashboardModel {
         }
     }
 
-    /// 1件ずつ待つと停止の数秒が件数分積み重なるため並べて送る。1件が失敗しても残りは続け、読み直したあとに失敗をまとめて知らせる。
-    private func performBulk(on ids: Set<String>, _ action: @escaping @Sendable (any ContainerRuntime, String) async throws -> Void) async {
-        let targetIDs = ids.filter { pendingIDs.insert($0).inserted }
+    /// 1件ずつ待つと停止の数秒が件数分積み重なるため、段階の中は並べて送る。1件が失敗しても残りは続け、読み直したあとに失敗をまとめて知らせる。
+    private func performBulk(
+        inStages stages: [Set<String>],
+        _ action: @escaping @Sendable (any ContainerRuntime, String) async throws -> Void,
+        afterward: @Sendable (any ContainerRuntime, Set<String>) async -> [String] = { _, _ in [] }
+    ) async {
+        let targetIDs = Set(stages.joined()).filter { pendingIDs.insert($0).inserted }
         defer { pendingIDs.subtract(targetIDs) }
         let runtime = runtime
-        let failures = await withTaskGroup(of: String?.self) { group in
-            for id in targetIDs {
-                group.addTask {
-                    do {
-                        try await action(runtime, id)
-                        return nil
-                    } catch {
-                        return "\(id): \(error)"
+        var succeededIDs: Set<String> = []
+        var failures: [String] = []
+        for stage in stages {
+            let results = await withTaskGroup(of: (String, String?).self) { group in
+                for id in stage where targetIDs.contains(id) {
+                    group.addTask {
+                        do {
+                            try await action(runtime, id)
+                            return (id, nil)
+                        } catch {
+                            return (id, "\(id): \(error)")
+                        }
                     }
                 }
+                var results: [(String, String?)] = []
+                for await result in group { results.append(result) }
+                return results
             }
-            var failures: [String] = []
-            for await failure in group {
-                if let failure { failures.append(failure) }
+            for (id, failure) in results {
+                if let failure { failures.append(failure) } else { succeededIDs.insert(id) }
             }
-            return failures
         }
+        failures += await afterward(runtime, succeededIDs)
         await refresh()
         if !failures.isEmpty {
             lastError = failures.sorted().joined(separator: "\n")
