@@ -11,7 +11,7 @@ A macOS dashboard for [apple/container](https://github.com/apple/container), bun
 ## Requirements
 
 - macOS 26 or later (Apple silicon)
-- apple/container **1.7.1** (start it with `container system start`)
+- apple/container **1.7.1**. The Pier app starts it when it launches; turn this off in Pier's settings if you prefer to run `container system start` yourself. Run `container system start` once in a terminal first to install the kernel.
 - To resolve Compose service names over DNS, run `sudo container system dns create pier` once (see below)
 - Swift 6.2 or later to build
 

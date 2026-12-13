@@ -11,7 +11,7 @@
 ## 必要なもの
 
 - macOS 26 以降（Apple シリコン）
-- apple/container **1.7.1**（`container system start` で起動しておく）
+- apple/container **1.7.1**。Pier のアプリは起動時に apple/container も起動します（設定画面でオフにできます）。カーネルを入れるため、最初の一度はターミナルで `container system start` を実行してください。
 - Compose のサービス名を DNS で引くには、一度だけ `sudo container system dns create pier` を実行する（後述）
 - ビルドする場合は Swift 6.2 以降
 

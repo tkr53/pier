@@ -5,6 +5,10 @@ import RuntimeKit
 import RuntimeXPC
 import SwiftUI
 
+enum SettingsKey {
+    static let startsContainerSystemAtLaunch = "startsContainerSystemAtLaunch"
+}
+
 @main
 struct PierApp: App {
     private static let pollingInterval = Duration.seconds(2)
@@ -21,6 +25,10 @@ struct PierApp: App {
         _model = State(initialValue: model)
         let notifier = ApprovalNotifier(model: model)
         _notifier = State(initialValue: notifier)
+        UserDefaults.standard.register(defaults: [SettingsKey.startsContainerSystemAtLaunch: true])
+        if UserDefaults.standard.bool(forKey: SettingsKey.startsContainerSystemAtLaunch) {
+            Task { await Self.startContainerSystem() }
+        }
         // ウィンドウを閉じてもメニューバーの表示を最新に保つため、ポーリングは画面ではなくアプリに持たせる
         Task { @MainActor in
             while !Task.isCancelled {
@@ -53,6 +61,17 @@ struct PierApp: App {
         .menuBarExtraStyle(.window)
         Settings {
             SettingsView().environment(notifier)
+        }
+    }
+}
+
+extension PierApp {
+    /// 起動を待たずにポーリングを始めても、XPC の接続は失敗のあとに作り直されるので、起動が済めば表示は回復する。
+    private static func startContainerSystem() async {
+        do {
+            _ = try await ContainerSystemStarter().startIfNeeded()
+        } catch {
+            FileHandle.standardError.write(Data("pier: could not start apple/container: \(error)\n".utf8))
         }
     }
 }
